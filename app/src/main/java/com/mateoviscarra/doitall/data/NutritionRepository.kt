@@ -930,6 +930,16 @@ class NutritionRepository(
         savePillLogsToDisk(current)
     }
 
+    fun updatePillTakenTime(pillLogId: String, newTime: String) {
+        val current = _pillLogs.value.toMutableList()
+        val idx = current.indexOfFirst { it.id == pillLogId }
+        if (idx >= 0) {
+            current[idx] = current[idx].copy(takenTime = newTime)
+            _pillLogs.value = current
+            savePillLogsToDisk(current)
+        }
+    }
+
     private fun saveSupplementsToDisk(list: List<SupplementPill>) {
         prefs.edit().putString(KEY_SUPPLEMENTS, supplementsToJsonArray(list).toString()).apply()
         HealthWidgetProvider.refreshAll(context)

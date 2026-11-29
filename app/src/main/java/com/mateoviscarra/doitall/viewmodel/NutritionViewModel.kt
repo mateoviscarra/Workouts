@@ -264,6 +264,10 @@ class NutritionViewModel @JvmOverloads constructor(
         repository.togglePillTaken(pill, dateIso)
     }
 
+    fun updatePillTakenTime(pillLogId: String, newTime: String) {
+        repository.updatePillTakenTime(pillLogId, newTime)
+    }
+
     fun getMissedDatesForPill(pill: SupplementPill, lookbackDays: Int = 14): List<LocalDate> {
         val today = LocalDate.now()
         val createdDate = runCatching { LocalDate.parse(pill.createdAtDateIso) }.getOrDefault(today)

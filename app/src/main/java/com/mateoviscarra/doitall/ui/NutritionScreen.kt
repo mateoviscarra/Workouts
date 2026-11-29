@@ -341,6 +341,9 @@ fun NutritionScreen(
                         onTogglePillTaken = { pill ->
                             viewModel.togglePillTaken(pill, selectedDateIso)
                         },
+                        onEditPillTakenTime = { logEntry, newTime ->
+                            viewModel.updatePillTakenTime(logEntry.id, newTime)
+                        },
                         onPillClick = { pill ->
                             pillToEdit = pill
                             showPillEditorDialog = true
@@ -1264,6 +1267,7 @@ private fun DailyLogView(
     onNewStapleClick: () -> Unit,
     onLogStaple: (SavedMeal) -> Unit,
     onTogglePillTaken: (SupplementPill) -> Unit,
+    onEditPillTakenTime: (PillLogEntry, String) -> Unit,
     onPillClick: (SupplementPill) -> Unit,
     onManagePillsClick: () -> Unit,
     onAddSlotEntry: (MealSlot) -> Unit,
@@ -1376,6 +1380,7 @@ private fun DailyLogView(
             supplements = supplements,
             dayPillLogs = dayPillLogs,
             onToggleTaken = onTogglePillTaken,
+            onEditTakenTime = onEditPillTakenTime,
             onPillClick = onPillClick,
             onManagePillsClick = onManagePillsClick
         )

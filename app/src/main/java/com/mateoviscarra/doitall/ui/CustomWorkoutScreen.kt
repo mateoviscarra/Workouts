@@ -1,6 +1,6 @@
 package com.mateoviscarra.doitall.ui
 
-import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -11,21 +11,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,16 +40,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
@@ -50,15 +55,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,33 +67,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mateoviscarra.doitall.calendar.CalendarManager
+import com.mateoviscarra.doitall.data.Category
+import com.mateoviscarra.doitall.data.CategoryExercise
 import com.mateoviscarra.doitall.data.CompletedExerciseRecord
 import com.mateoviscarra.doitall.data.WorkoutSessionRecord
 import com.mateoviscarra.doitall.data.formatExerciseWeight
+import com.mateoviscarra.doitall.data.persist.ExerciseLogState
 import com.mateoviscarra.doitall.data.persist.WeightUnit
+import com.mateoviscarra.doitall.data.persist.WorkoutStateStore
 import com.mateoviscarra.doitall.viewmodel.CustomExercise
 import com.mateoviscarra.doitall.viewmodel.CustomWorkoutViewModel
 import com.mateoviscarra.doitall.viewmodel.HistoryViewModel
 import kotlinx.coroutines.launch
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomWorkoutScreen(
     calendarManager: CalendarManager,
+    categories: List<Category> = emptyList(),
+    store: WorkoutStateStore? = null,
     onBack: () -> Unit,
     viewModel: CustomWorkoutViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
     historyViewModel: HistoryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
@@ -100,16 +103,46 @@ fun CustomWorkoutScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val exercises by viewModel.exercises.collectAsStateWithLifecycle()
+    val workoutTitle by viewModel.workoutTitle.collectAsStateWithLifecycle()
+
+    var savedExerciseLogs by remember { mutableStateOf<Map<String, ExerciseLogState>>(emptyMap()) }
+    LaunchedEffect(store) {
+        if (store != null) {
+            savedExerciseLogs = runCatching { store.loadPersistRoot().logs }.getOrDefault(emptyMap())
+        }
+    }
+
     var isLoading by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingExerciseIndex by remember { mutableStateOf<Int?>(null) }
+    var showTitleDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
-    
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Custom Workout") },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { showTitleDialog = true }
+                    ) {
+                        Text(
+                            text = workoutTitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Rename workout",
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -149,6 +182,29 @@ fun CustomWorkoutScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (exercises.isNotEmpty()) {
+                item {
+                    val doneCount = exercises.count { it.isDone }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "$doneCount/${exercises.size} exercises completed • Saved locally",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = { showClearDialog = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Text("Clear", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+
             if (exercises.isEmpty()) {
                 item {
                     Card(
@@ -170,7 +226,7 @@ fun CustomWorkoutScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Tap the button below to add exercises",
+                                text = "Pick from your exercise library or add one-off exercises without changing your split.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -178,22 +234,24 @@ fun CustomWorkoutScreen(
                     }
                 }
             }
-            
+
             itemsIndexed(exercises) { index, exercise ->
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { editingExerciseIndex = index },
                     colors = CardDefaults.cardColors(
                         containerColor = if (exercise.isDone) {
                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         } else {
-                            MaterialTheme.colorScheme.surface
+                            MaterialTheme.colorScheme.surfaceVariant
                         }
                     )
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -214,11 +272,11 @@ fun CustomWorkoutScreen(
                                     tint = if (exercise.isDone) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                                     }
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Column {
                                 Text(
                                     text = exercise.name,
@@ -234,7 +292,7 @@ fun CustomWorkoutScreen(
                                 )
                                 Text(
                                     text = "${exercise.sets} sets × ${exercise.reps} reps" +
-                                            if (weightStr.isNotEmpty()) " @ $weightStr" else "",
+                                        if (weightStr.isNotEmpty()) " @ $weightStr" else "",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.alpha(if (exercise.isDone) 0.6f else 1f)
@@ -253,7 +311,7 @@ fun CustomWorkoutScreen(
                     }
                 }
             }
-            
+
             item {
                 OutlinedButton(
                     onClick = { showAddDialog = true },
@@ -267,15 +325,87 @@ fun CustomWorkoutScreen(
                     Text("Add Exercise")
                 }
             }
+
+            if (exercises.isNotEmpty()) {
+                item {
+                    Button(
+                        onClick = { showFinishDialog = true },
+                        enabled = !isLoading,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DoneAll,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        Text("Finish Workout", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
-    
+
     if (showAddDialog) {
-        AddExerciseDialog(
+        CustomExerciseEditorDialog(
+            initialExercise = null,
+            categories = categories,
+            savedExerciseLogs = savedExerciseLogs,
             onDismiss = { showAddDialog = false },
-            onAdd = { exercise ->
+            onSave = { exercise ->
                 viewModel.addExercise(exercise)
                 showAddDialog = false
+            }
+        )
+    }
+
+    editingExerciseIndex?.let { idx ->
+        val current = exercises.getOrNull(idx)
+        if (current != null) {
+            CustomExerciseEditorDialog(
+                initialExercise = current,
+                categories = categories,
+                savedExerciseLogs = savedExerciseLogs,
+                onDismiss = { editingExerciseIndex = null },
+                onSave = { updated ->
+                    viewModel.updateExercise(idx, updated)
+                    editingExerciseIndex = null
+                }
+            )
+        }
+    }
+
+    if (showTitleDialog) {
+        var draftTitle by remember(workoutTitle) { mutableStateOf(workoutTitle) }
+        AlertDialog(
+            onDismissRequest = { showTitleDialog = false },
+            title = { Text("Rename Custom Workout") },
+            text = {
+                OutlinedTextField(
+                    value = draftTitle,
+                    onValueChange = { draftTitle = it },
+                    label = { Text("Workout title") },
+                    placeholder = { Text("e.g. Legs (with friend)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateWorkoutTitle(draftTitle)
+                        showTitleDialog = false
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTitleDialog = false }) {
+                    Text("Cancel")
+                }
             }
         )
     }
@@ -305,7 +435,7 @@ fun CustomWorkoutScreen(
             }
         )
     }
-    
+
     if (showFinishDialog) {
         val completedExercises = remember(exercises) {
             val doneList = exercises.filter { it.isDone }
@@ -313,8 +443,11 @@ fun CustomWorkoutScreen(
             toRecord.map { ex ->
                 val numMatch = Regex("""[+-]?[\d.]+""").find(ex.weight)
                 val numWeight = numMatch?.value?.toDoubleOrNull() ?: 0.0
+                val resolvedId = ex.exerciseId.ifBlank {
+                    ex.name.lowercase().trim().replace(Regex("""\s+"""), "_")
+                }
                 CompletedExerciseRecord(
-                    exerciseId = ex.name.lowercase().trim().replace(Regex("""\s+"""), "_"),
+                    exerciseId = resolvedId,
                     exerciseName = ex.name,
                     sets = ex.sets,
                     repsSummary = ex.reps.toString(),
@@ -329,27 +462,29 @@ fun CustomWorkoutScreen(
         }
 
         UnifiedFinishWorkoutDialog(
-            workoutTitle = "Custom Workout",
+            workoutTitle = workoutTitle,
             completedExercises = completedExercises,
             isCalendarConnected = calendarManager.isConnected(),
             onDismiss = { showFinishDialog = false },
             onConfirm = { uncheckAfter, syncToCalendar, durationMinutes, timingOption, customDate, customStartTime ->
                 showFinishDialog = false
-                val sessionDate = if (timingOption == WorkoutTimingOption.CUSTOM) customDate.toString() else LocalDate.now().toString()
+                val sessionDate = if (timingOption == WorkoutTimingOption.CUSTOM) {
+                    customDate.toString()
+                } else {
+                    LocalDate.now().toString()
+                }
                 val session = WorkoutSessionRecord(
                     id = UUID.randomUUID().toString(),
-                    dayTitle = "Custom Workout",
+                    dayTitle = workoutTitle,
                     dateIso = sessionDate,
                     durationMinutes = durationMinutes,
                     exercises = completedExercises
                 )
-                // 1. Always save to local history first
                 historyViewModel.recordSession(session)
                 if (uncheckAfter) {
                     viewModel.uncheckAll()
                 }
 
-                // 2. Sync to calendar if requested
                 if (syncToCalendar) {
                     isLoading = true
                     scope.launch {
@@ -367,7 +502,8 @@ fun CustomWorkoutScreen(
                         }
 
                         val description = buildString {
-                            exercises.forEachIndexed { index, exercise ->
+                            val listToLog = exercises.filter { it.isDone }.ifEmpty { exercises }
+                            listToLog.forEachIndexed { index, exercise ->
                                 append("${exercise.name}: ${exercise.sets} sets × ${exercise.reps} reps")
                                 val weightStr = formatExerciseWeight(
                                     weight = exercise.weight,
@@ -377,12 +513,12 @@ fun CustomWorkoutScreen(
                                 if (weightStr.isNotEmpty()) {
                                     append(" @ $weightStr")
                                 }
-                                if (index < exercises.size - 1) append("\n")
+                                if (index < listToLog.size - 1) append("\n")
                             }
                         }
 
                         val result = calendarManager.createWorkoutEvent(
-                            title = "Custom Workout",
+                            title = workoutTitle,
                             date = date,
                             startHour = startHour,
                             startMinute = startMinute,
@@ -411,97 +547,246 @@ fun CustomWorkoutScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddExerciseDialog(
+private fun CustomExerciseEditorDialog(
+    initialExercise: CustomExercise?,
+    categories: List<Category>,
+    savedExerciseLogs: Map<String, ExerciseLogState>,
     onDismiss: () -> Unit,
-    onAdd: (CustomExercise) -> Unit
+    onSave: (CustomExercise) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var sets by remember { mutableIntStateOf(3) }
-    var reps by remember { mutableIntStateOf(10) }
-    var weight by remember { mutableStateOf("") }
-    var isBodyweight by remember { mutableStateOf(false) }
-    var weightUnit by remember { mutableStateOf(WeightUnit.KG) }
-    
+    val isEdit = initialExercise != null
+    val hasCatalog = categories.any { it.exercises.isNotEmpty() }
+    var useCatalog by remember { mutableStateOf(!isEdit && hasCatalog) }
+
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategoryId by remember { mutableStateOf("all") }
+    var selectedExerciseId by remember { mutableStateOf(initialExercise?.exerciseId.orEmpty()) }
+
+    var name by remember { mutableStateOf(initialExercise?.name.orEmpty()) }
+    var sets by remember { mutableIntStateOf(initialExercise?.sets ?: 3) }
+    var reps by remember { mutableIntStateOf(initialExercise?.reps ?: 10) }
+    var weight by remember { mutableStateOf(initialExercise?.weight.orEmpty()) }
+    var isBodyweight by remember { mutableStateOf(initialExercise?.isBodyweight ?: false) }
+    var weightUnit by remember { mutableStateOf(initialExercise?.weightUnit ?: WeightUnit.KG) }
+
+    fun applyCatalogExercise(ex: CategoryExercise) {
+        selectedExerciseId = ex.id
+        name = ex.name
+        val saved = savedExerciseLogs[ex.id]
+        sets = (saved?.sets ?: ex.defaultSets).coerceIn(1, 10)
+        val savedReps = saved?.repsSingle ?: saved?.repsPerSet?.firstOrNull()
+        reps = savedReps?.coerceIn(1, 30)
+            ?: Regex("""\d+""").find(ex.defaultReps)?.value?.toIntOrNull()?.coerceIn(1, 30)
+            ?: 10
+        isBodyweight = ex.isBodyweight
+        weightUnit = saved?.weightUnit ?: if (ex.weightUnit.equals("lbs", ignoreCase = true)) {
+            WeightUnit.LBS
+        } else {
+            WeightUnit.KG
+        }
+        val rawWeight = saved?.weight ?: ex.defaultLoad
+        weight = Regex("""[+-]?[\d.]+""").find(rawWeight)?.value
+            ?: if (rawWeight.equals("BW", ignoreCase = true)) "" else rawWeight
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Exercise") },
+        title = { Text(if (isEdit) "Edit Exercise" else "Add Exercise") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Exercise name") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                
-                Text(
-                    text = "Sets: $sets",
-                    style = MaterialTheme.typography.labelLarge
-                )
-                Slider(
-                    value = sets.toFloat(),
-                    onValueChange = { sets = it.toInt() },
-                    valueRange = 1f..10f,
-                    steps = 8,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                
-                Text(
-                    text = "Reps: $reps",
-                    style = MaterialTheme.typography.labelLarge
-                )
-                Slider(
-                    value = reps.toFloat(),
-                    onValueChange = { reps = it.toInt() },
-                    valueRange = 1f..30f,
-                    steps = 28,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = isBodyweight,
-                        onCheckedChange = { isBodyweight = it }
-                    )
-                    Text("Bodyweight exercise")
-                }
-                
-                val weightInteractionSource = remember { MutableInteractionSource() }
-                androidx.compose.runtime.LaunchedEffect(weightInteractionSource) {
-                    weightInteractionSource.interactions.collect {
-                        if (it is FocusInteraction.Focus && weight.isNotEmpty()) {
-                            weight = ""
-                        }
+                if (!isEdit && hasCatalog) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = useCatalog,
+                            onClick = { useCatalog = true },
+                            label = { Text("From Exercise List") }
+                        )
+                        FilterChip(
+                            selected = !useCatalog,
+                            onClick = {
+                                useCatalog = false
+                                selectedExerciseId = ""
+                            },
+                            label = { Text("Custom") }
+                        )
                     }
                 }
-                OutlinedTextField(
-                    value = weight,
-                    onValueChange = { weight = it },
-                    label = { 
-                        Text(if (isBodyweight) "Added weight (optional)" else "Weight")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    interactionSource = weightInteractionSource,
-                    singleLine = true
-                )
-                
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = weightUnit == WeightUnit.KG,
-                        onClick = { weightUnit = WeightUnit.KG },
-                        label = { Text("kg") }
+
+                if (!isEdit && useCatalog && hasCatalog) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("Search exercises") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
                     )
-                    FilterChip(
-                        selected = weightUnit == WeightUnit.LBS,
-                        onClick = { weightUnit = WeightUnit.LBS },
-                        label = { Text("lbs") }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChip(
+                                selected = selectedCategoryId == "all",
+                                onClick = { selectedCategoryId = "all" },
+                                label = { Text("All") }
+                            )
+                        }
+                        items(categories, key = { it.id }) { cat ->
+                            FilterChip(
+                                selected = selectedCategoryId == cat.id,
+                                onClick = { selectedCategoryId = cat.id },
+                                label = { Text(cat.name) }
+                            )
+                        }
+                    }
+
+                    val matching = remember(categories, selectedCategoryId, searchQuery) {
+                        val base = if (selectedCategoryId == "all") {
+                            categories.flatMap { it.exercises }.distinctBy { it.id }
+                        } else {
+                            categories.firstOrNull { it.id == selectedCategoryId }?.exercises.orEmpty()
+                        }
+                        val q = searchQuery.trim().lowercase()
+                        if (q.isBlank()) base else base.filter { it.name.lowercase().contains(q) }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 170.dp)
+                    ) {
+                        if (matching.isEmpty()) {
+                            Text(
+                                text = "No matching exercises. Switch to \"Custom\" to add a one-off.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        } else {
+                            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                                items(matching, key = { it.id }) { ex ->
+                                    val isSelected = selectedExerciseId == ex.id
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { applyCatalogExercise(ex) }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = ex.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Exercise name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
                     )
+                }
+
+                if (name.isNotBlank() || !useCatalog || isEdit) {
+                    if (!isEdit && useCatalog && name.isNotBlank()) {
+                        Text(
+                            text = "Selected: $name",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    Text(
+                        text = "Sets: $sets",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Slider(
+                        value = sets.toFloat(),
+                        onValueChange = { sets = it.toInt() },
+                        valueRange = 1f..10f,
+                        steps = 8,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = "Reps: $reps",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Slider(
+                        value = reps.toFloat(),
+                        onValueChange = { reps = it.toInt() },
+                        valueRange = 1f..30f,
+                        steps = 28,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = isBodyweight,
+                            onCheckedChange = { isBodyweight = it }
+                        )
+                        Text("Bodyweight exercise")
+                    }
+
+                    val weightInteractionSource = remember { MutableInteractionSource() }
+                    LaunchedEffect(weightInteractionSource) {
+                        weightInteractionSource.interactions.collect {
+                            if (it is FocusInteraction.Focus && weight.isNotEmpty()) {
+                                weight = ""
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = weight,
+                        onValueChange = { weight = it },
+                        label = {
+                            Text(if (isBodyweight) "Added weight (optional)" else "Weight")
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                        interactionSource = weightInteractionSource,
+                        singleLine = true
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = weightUnit == WeightUnit.KG,
+                            onClick = { weightUnit = WeightUnit.KG },
+                            label = { Text("kg") }
+                        )
+                        FilterChip(
+                            selected = weightUnit == WeightUnit.LBS,
+                            onClick = { weightUnit = WeightUnit.LBS },
+                            label = { Text("lbs") }
+                        )
+                    }
                 }
             }
         },
@@ -509,21 +794,23 @@ private fun AddExerciseDialog(
             Button(
                 onClick = {
                     if (name.isNotBlank()) {
-                        onAdd(
+                        onSave(
                             CustomExercise(
                                 name = name.trim(),
                                 sets = sets,
                                 reps = reps,
                                 weight = weight.trim(),
                                 isBodyweight = isBodyweight,
-                                weightUnit = weightUnit
+                                weightUnit = weightUnit,
+                                isDone = initialExercise?.isDone ?: false,
+                                exerciseId = selectedExerciseId
                             )
                         )
                     }
                 },
                 enabled = name.isNotBlank()
             ) {
-                Text("Add")
+                Text(if (isEdit) "Save" else "Add")
             }
         },
         dismissButton = {

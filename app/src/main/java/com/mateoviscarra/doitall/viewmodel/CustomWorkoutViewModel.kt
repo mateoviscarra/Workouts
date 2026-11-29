@@ -17,7 +17,8 @@ data class CustomExercise(
     val weight: String,
     val isBodyweight: Boolean,
     val weightUnit: WeightUnit,
-    val isDone: Boolean = false
+    val isDone: Boolean = false,
+    val exerciseId: String = ""
 )
 
 class CustomWorkoutViewModel(application: Application) : AndroidViewModel(application) {
@@ -26,6 +27,11 @@ class CustomWorkoutViewModel(application: Application) : AndroidViewModel(applic
 
     private val _exercises = MutableStateFlow<List<CustomExercise>>(loadExercises())
     val exercises: StateFlow<List<CustomExercise>> = _exercises.asStateFlow()
+
+    private val _workoutTitle = MutableStateFlow(
+        prefs.getString("draft_title", "Custom Workout").orEmpty().ifBlank { "Custom Workout" }
+    )
+    val workoutTitle: StateFlow<String> = _workoutTitle.asStateFlow()
 
     private fun loadExercises(): List<CustomExercise> {
         val json = prefs.getString("draft_exercises", null) ?: return emptyList()
@@ -42,7 +48,8 @@ class CustomWorkoutViewModel(application: Application) : AndroidViewModel(applic
                     weight = obj.optString("weight", ""),
                     isBodyweight = obj.optBoolean("isBodyweight", false),
                     weightUnit = unit,
-                    isDone = obj.optBoolean("isDone", false)
+                    isDone = obj.optBoolean("isDone", false),
+                    exerciseId = obj.optString("exerciseId", "")
                 )
             }
         } catch (e: Exception) {
@@ -62,13 +69,29 @@ class CustomWorkoutViewModel(application: Application) : AndroidViewModel(applic
                 .put("isBodyweight", ex.isBodyweight)
                 .put("weightUnit", ex.weightUnit.name)
                 .put("isDone", ex.isDone)
+                .put("exerciseId", ex.exerciseId)
             array.put(obj)
         }
         prefs.edit().putString("draft_exercises", array.toString()).apply()
     }
 
+    fun updateWorkoutTitle(title: String) {
+        val clean = title.trim().ifBlank { "Custom Workout" }
+        _workoutTitle.value = clean
+        prefs.edit().putString("draft_title", clean).apply()
+    }
+
     fun addExercise(exercise: CustomExercise) {
         persist(_exercises.value + exercise)
+    }
+
+    fun updateExercise(index: Int, exercise: CustomExercise) {
+        if (index in _exercises.value.indices) {
+            val list = _exercises.value.mapIndexed { i, ex ->
+                if (i == index) exercise else ex
+            }
+            persist(list)
+        }
     }
 
     fun removeExercise(index: Int) {
@@ -95,6 +118,7 @@ class CustomWorkoutViewModel(application: Application) : AndroidViewModel(applic
 
     fun clearAll() {
         persist(emptyList())
+        updateWorkoutTitle("Custom Workout")
     }
 }
 

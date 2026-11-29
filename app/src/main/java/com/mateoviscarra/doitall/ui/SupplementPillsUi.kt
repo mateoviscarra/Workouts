@@ -95,15 +95,18 @@ import java.time.format.TextStyle
 import java.util.Locale
 import java.util.UUID
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PillsDailyLogCard(
     selectedDateIso: String,
     supplements: List<SupplementPill>,
     dayPillLogs: List<PillLogEntry>,
     onToggleTaken: (SupplementPill) -> Unit,
+    onEditTakenTime: (PillLogEntry, String) -> Unit = { _, _ -> },
     onPillClick: (SupplementPill) -> Unit,
     onManagePillsClick: () -> Unit
 ) {
+    var logToEditTime by remember { mutableStateOf<PillLogEntry?>(null) }
     val selectedDate = remember(selectedDateIso) {
         runCatching { LocalDate.parse(selectedDateIso) }.getOrDefault(LocalDate.now())
     }
@@ -297,23 +300,80 @@ fun PillsDailyLogCard(
                                 )
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = statusBadge.second
-                            ) {
-                                Text(
-                                    text = statusBadge.first,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = statusBadge.third,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                )
+                            if (isTaken && takenLog != null) {
+                                Surface(
+                                    onClick = { logToEditTime = takenLog },
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = statusBadge.second
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = statusBadge.first,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = statusBadge.third
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = "Edit taken time",
+                                            tint = statusBadge.third,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = statusBadge.second
+                                ) {
+                                    Text(
+                                        text = statusBadge.first,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = statusBadge.third,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    logToEditTime?.let { entry ->
+        val parsed = runCatching { LocalTime.parse(entry.takenTime) }.getOrDefault(LocalTime.now())
+        val timePickerState = rememberTimePickerState(
+            initialHour = parsed.hour,
+            initialMinute = parsed.minute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { logToEditTime = null },
+            title = { Text("Edit Time Taken (${entry.pillName})") },
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val formatted = String.format(Locale.US, "%02d:%02d", timePickerState.hour, timePickerState.minute)
+                        onEditTakenTime(entry, formatted)
+                        logToEditTime = null
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { logToEditTime = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

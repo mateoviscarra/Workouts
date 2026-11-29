@@ -290,6 +290,8 @@ fun WorkoutApp(
             composable(ROUTE_CUSTOM) {
                 CustomWorkoutScreen(
                     calendarManager = calendarManager,
+                    categories = plan.categories,
+                    store = store,
                     onBack = { navController.popBackStack() }
                 )
             }
