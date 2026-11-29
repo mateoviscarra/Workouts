@@ -18,7 +18,11 @@ data class CustomExercise(
     val isBodyweight: Boolean,
     val weightUnit: WeightUnit,
     val isDone: Boolean = false,
-    val exerciseId: String = ""
+    val exerciseId: String = "",
+    val usePerSetReps: Boolean = false,
+    val repsPerSet: List<Int> = emptyList(),
+    val usePerSetWeights: Boolean = false,
+    val weightsPerSet: List<String> = emptyList()
 )
 
 class CustomWorkoutViewModel(application: Application) : AndroidViewModel(application) {
@@ -41,6 +45,10 @@ class CustomWorkoutViewModel(application: Application) : AndroidViewModel(applic
                 val obj = array.getJSONObject(i)
                 val unitStr = obj.optString("weightUnit", "KG")
                 val unit = if (unitStr.equals("LBS", ignoreCase = true)) WeightUnit.LBS else WeightUnit.KG
+                val repsArr = obj.optJSONArray("repsPerSet")
+                val repsPerSet = if (repsArr == null) emptyList() else List(repsArr.length()) { idx -> repsArr.optInt(idx, 10) }
+                val weightsArr = obj.optJSONArray("weightsPerSet")
+                val weightsPerSet = if (weightsArr == null) emptyList() else List(weightsArr.length()) { idx -> weightsArr.optString(idx, "") }
                 CustomExercise(
                     name = obj.getString("name"),
                     sets = obj.optInt("sets", 3),
@@ -49,7 +57,11 @@ class CustomWorkoutViewModel(application: Application) : AndroidViewModel(applic
                     isBodyweight = obj.optBoolean("isBodyweight", false),
                     weightUnit = unit,
                     isDone = obj.optBoolean("isDone", false),
-                    exerciseId = obj.optString("exerciseId", "")
+                    exerciseId = obj.optString("exerciseId", ""),
+                    usePerSetReps = obj.optBoolean("usePerSetReps", false),
+                    repsPerSet = repsPerSet,
+                    usePerSetWeights = obj.optBoolean("usePerSetWeights", false),
+                    weightsPerSet = weightsPerSet
                 )
             }
         } catch (e: Exception) {
@@ -70,6 +82,10 @@ class CustomWorkoutViewModel(application: Application) : AndroidViewModel(applic
                 .put("weightUnit", ex.weightUnit.name)
                 .put("isDone", ex.isDone)
                 .put("exerciseId", ex.exerciseId)
+                .put("usePerSetReps", ex.usePerSetReps)
+                .put("repsPerSet", JSONArray(ex.repsPerSet))
+                .put("usePerSetWeights", ex.usePerSetWeights)
+                .put("weightsPerSet", JSONArray(ex.weightsPerSet))
             array.put(obj)
         }
         prefs.edit().putString("draft_exercises", array.toString()).apply()

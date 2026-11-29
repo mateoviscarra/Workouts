@@ -22,7 +22,9 @@ data class ExerciseLogState(
     val isBodyweight: Boolean = false,
     val usesStraps: Boolean = false,
     val isTimed: Boolean = false,
-    val timeTarget: String = "60s"
+    val timeTarget: String = "60s",
+    val usePerSetWeights: Boolean = false,
+    val weightsPerSet: List<String>? = null
 ) {
     companion object {
         const val MAX_COMMENT_LENGTH = 128

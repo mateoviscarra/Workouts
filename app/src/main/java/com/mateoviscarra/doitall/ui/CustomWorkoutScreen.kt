@@ -1,6 +1,7 @@
 package com.mateoviscarra.doitall.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -285,13 +286,23 @@ fun CustomWorkoutScreen(
                                     textDecoration = if (exercise.isDone) TextDecoration.LineThrough else TextDecoration.None,
                                     modifier = Modifier.alpha(if (exercise.isDone) 0.6f else 1f)
                                 )
+                                val repsLabel = if (exercise.usePerSetReps && exercise.repsPerSet.isNotEmpty()) {
+                                    exercise.repsPerSet.take(exercise.sets).joinToString(", ")
+                                } else {
+                                    "${exercise.reps} reps"
+                                }
+                                val displayWeight = if (exercise.usePerSetWeights && exercise.weightsPerSet.isNotEmpty()) {
+                                    exercise.weightsPerSet.take(exercise.sets).joinToString(", ")
+                                } else {
+                                    exercise.weight
+                                }
                                 val weightStr = formatExerciseWeight(
-                                    weight = exercise.weight,
+                                    weight = displayWeight,
                                     isBodyweight = exercise.isBodyweight,
                                     unitLabel = exercise.weightUnit.name.lowercase()
                                 )
                                 Text(
-                                    text = "${exercise.sets} sets × ${exercise.reps} reps" +
+                                    text = "${exercise.sets} sets × $repsLabel" +
                                         if (weightStr.isNotEmpty()) " @ $weightStr" else "",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -441,8 +452,19 @@ fun CustomWorkoutScreen(
             val doneList = exercises.filter { it.isDone }
             val toRecord = if (doneList.isNotEmpty()) doneList else exercises
             toRecord.map { ex ->
-                val numMatch = Regex("""[+-]?[\d.]+""").find(ex.weight)
-                val numWeight = numMatch?.value?.toDoubleOrNull() ?: 0.0
+                val effectiveWeight = if (ex.usePerSetWeights && ex.weightsPerSet.isNotEmpty()) {
+                    ex.weightsPerSet.take(ex.sets).joinToString(", ") { it.trim() }
+                } else {
+                    ex.weight
+                }
+                val numWeight = Regex("""[+-]?[\d.]+""").findAll(effectiveWeight)
+                    .mapNotNull { it.value.toDoubleOrNull() }
+                    .maxOrNull() ?: 0.0
+                val repsSummary = if (ex.usePerSetReps && ex.repsPerSet.isNotEmpty()) {
+                    ex.repsPerSet.take(ex.sets).joinToString(", ")
+                } else {
+                    ex.reps.toString()
+                }
                 val resolvedId = ex.exerciseId.ifBlank {
                     ex.name.lowercase().trim().replace(Regex("""\s+"""), "_")
                 }
@@ -450,8 +472,8 @@ fun CustomWorkoutScreen(
                     exerciseId = resolvedId,
                     exerciseName = ex.name,
                     sets = ex.sets,
-                    repsSummary = ex.reps.toString(),
-                    weight = ex.weight,
+                    repsSummary = repsSummary,
+                    weight = effectiveWeight,
                     numericWeight = numWeight,
                     weightUnit = ex.weightUnit,
                     isBodyweight = ex.isBodyweight,
@@ -564,8 +586,22 @@ private fun CustomExerciseEditorDialog(
 
     var name by remember { mutableStateOf(initialExercise?.name.orEmpty()) }
     var sets by remember { mutableIntStateOf(initialExercise?.sets ?: 3) }
+    var usePerSetReps by remember { mutableStateOf(initialExercise?.usePerSetReps ?: false) }
     var reps by remember { mutableIntStateOf(initialExercise?.reps ?: 10) }
+    var repsPerSet by remember {
+        mutableStateOf(
+            initialExercise?.repsPerSet?.takeIf { it.isNotEmpty() }
+                ?: List(initialExercise?.sets ?: 3) { initialExercise?.reps ?: 10 }
+        )
+    }
+    var usePerSetWeights by remember { mutableStateOf(initialExercise?.usePerSetWeights ?: false) }
     var weight by remember { mutableStateOf(initialExercise?.weight.orEmpty()) }
+    var weightsPerSet by remember {
+        mutableStateOf(
+            initialExercise?.weightsPerSet?.takeIf { it.isNotEmpty() }
+                ?: List(initialExercise?.sets ?: 3) { initialExercise?.weight.orEmpty() }
+        )
+    }
     var isBodyweight by remember { mutableStateOf(initialExercise?.isBodyweight ?: false) }
     var weightUnit by remember { mutableStateOf(initialExercise?.weightUnit ?: WeightUnit.KG) }
 
@@ -578,6 +614,8 @@ private fun CustomExerciseEditorDialog(
         reps = savedReps?.coerceIn(1, 30)
             ?: Regex("""\d+""").find(ex.defaultReps)?.value?.toIntOrNull()?.coerceIn(1, 30)
             ?: 10
+        usePerSetReps = saved?.usePerSetReps ?: false
+        repsPerSet = saved?.repsPerSet?.takeIf { it.isNotEmpty() } ?: List(sets) { reps }
         isBodyweight = ex.isBodyweight
         weightUnit = saved?.weightUnit ?: if (ex.weightUnit.equals("lbs", ignoreCase = true)) {
             WeightUnit.LBS
@@ -587,6 +625,8 @@ private fun CustomExerciseEditorDialog(
         val rawWeight = saved?.weight ?: ex.defaultLoad
         weight = Regex("""[+-]?[\d.]+""").find(rawWeight)?.value
             ?: if (rawWeight.equals("BW", ignoreCase = true)) "" else rawWeight
+        usePerSetWeights = saved?.usePerSetWeights ?: false
+        weightsPerSet = saved?.weightsPerSet?.takeIf { it.isNotEmpty() } ?: List(sets) { weight }
     }
 
     AlertDialog(
@@ -729,23 +769,94 @@ private fun CustomExerciseEditorDialog(
                     )
                     Slider(
                         value = sets.toFloat(),
-                        onValueChange = { sets = it.toInt() },
+                        onValueChange = { raw ->
+                            val nextSets = raw.toInt()
+                            sets = nextSets
+                            if (repsPerSet.size != nextSets) {
+                                repsPerSet = List(nextSets) { i ->
+                                    repsPerSet.getOrElse(i) { repsPerSet.lastOrNull() ?: reps }
+                                }
+                            }
+                            if (weightsPerSet.size != nextSets) {
+                                weightsPerSet = List(nextSets) { i ->
+                                    weightsPerSet.getOrElse(i) { weightsPerSet.lastOrNull() ?: weight }
+                                }
+                            }
+                        },
                         valueRange = 1f..10f,
                         steps = 8,
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Text(
-                        text = "Reps: $reps",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    Slider(
-                        value = reps.toFloat(),
-                        onValueChange = { reps = it.toInt() },
-                        valueRange = 1f..30f,
-                        steps = 28,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    val togglePerSetReps: (Boolean) -> Unit = { checked ->
+                        usePerSetReps = checked
+                        if (checked) {
+                            if (repsPerSet.size != sets) {
+                                repsPerSet = List(sets) { reps }
+                            }
+                        } else {
+                            reps = (repsPerSet.firstOrNull() ?: reps).coerceIn(1, 30)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (usePerSetReps) "Reps (per set)" else "Reps: $reps",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { togglePerSetReps(!usePerSetReps) }
+                        ) {
+                            Checkbox(
+                                checked = usePerSetReps,
+                                onCheckedChange = togglePerSetReps
+                            )
+                            Text("Per set", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+
+                    if (usePerSetReps) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            for (i in 0 until sets) {
+                                val repVal = repsPerSet.getOrElse(i) { reps }
+                                var tempRepText by remember(i, repVal) { mutableStateOf(repVal.toString()) }
+                                OutlinedTextField(
+                                    value = tempRepText,
+                                    onValueChange = { raw ->
+                                        val digits = raw.filter { it.isDigit() }.take(3)
+                                        tempRepText = digits
+                                        val num = digits.toIntOrNull() ?: 0
+                                        val list = repsPerSet.toMutableList()
+                                        while (list.size <= i) list.add(reps)
+                                        list[i] = num
+                                        repsPerSet = list
+                                    },
+                                    label = { Text("S${i + 1}") },
+                                    modifier = Modifier.width(68.dp),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true
+                                )
+                            }
+                        }
+                    } else {
+                        Slider(
+                            value = reps.toFloat(),
+                            onValueChange = { reps = it.toInt() },
+                            valueRange = 1f..30f,
+                            steps = 28,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
@@ -755,25 +866,87 @@ private fun CustomExerciseEditorDialog(
                         Text("Bodyweight exercise")
                     }
 
-                    val weightInteractionSource = remember { MutableInteractionSource() }
-                    LaunchedEffect(weightInteractionSource) {
-                        weightInteractionSource.interactions.collect {
-                            if (it is FocusInteraction.Focus && weight.isNotEmpty()) {
-                                weight = ""
+                    val togglePerSetWeights: (Boolean) -> Unit = { checked ->
+                        usePerSetWeights = checked
+                        if (checked) {
+                            if (weightsPerSet.size != sets || weightsPerSet.all { it.isBlank() }) {
+                                weightsPerSet = List(sets) { weight.trim() }
+                            }
+                        } else {
+                            weightsPerSet.firstOrNull()?.let { firstW ->
+                                weight = firstW
                             }
                         }
                     }
-                    OutlinedTextField(
-                        value = weight,
-                        onValueChange = { weight = it },
-                        label = {
-                            Text(if (isBodyweight) "Added weight (optional)" else "Weight")
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        interactionSource = weightInteractionSource,
-                        singleLine = true
-                    )
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isBodyweight) "Added weight" else "Weight",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { togglePerSetWeights(!usePerSetWeights) }
+                        ) {
+                            Checkbox(
+                                checked = usePerSetWeights,
+                                onCheckedChange = togglePerSetWeights
+                            )
+                            Text("Per set", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+
+                    if (usePerSetWeights) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            for (i in 0 until sets) {
+                                val wVal = weightsPerSet.getOrElse(i) { weight }
+                                var tempWText by remember(i, wVal) { mutableStateOf(wVal) }
+                                OutlinedTextField(
+                                    value = tempWText,
+                                    onValueChange = { raw ->
+                                        tempWText = raw
+                                        val list = weightsPerSet.toMutableList()
+                                        while (list.size <= i) list.add("")
+                                        list[i] = raw
+                                        weightsPerSet = list
+                                    },
+                                    label = { Text("S${i + 1}") },
+                                    modifier = Modifier.width(76.dp),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true
+                                )
+                            }
+                        }
+                    } else {
+                        val weightInteractionSource = remember { MutableInteractionSource() }
+                        LaunchedEffect(weightInteractionSource) {
+                            weightInteractionSource.interactions.collect {
+                                if (it is FocusInteraction.Focus && weight.isNotEmpty()) {
+                                    weight = ""
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = weight,
+                            onValueChange = { weight = it },
+                            label = {
+                                Text(if (isBodyweight) "Added weight (optional)" else "Weight")
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth(),
+                            interactionSource = weightInteractionSource,
+                            singleLine = true
+                        )
+                    }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -794,16 +967,32 @@ private fun CustomExerciseEditorDialog(
             Button(
                 onClick = {
                     if (name.isNotBlank()) {
+                        val finalWeightsPerSet = if (usePerSetWeights) {
+                            weightsPerSet.take(sets).map { it.trim() }
+                        } else emptyList()
+                        val finalWeight = if (usePerSetWeights && finalWeightsPerSet.isNotEmpty()) {
+                            finalWeightsPerSet.joinToString(", ")
+                        } else {
+                            weight.trim()
+                        }
+                        val finalRepsPerSet = if (usePerSetReps) repsPerSet.take(sets) else emptyList()
+                        val finalReps = if (usePerSetReps) {
+                            finalRepsPerSet.firstOrNull() ?: reps
+                        } else reps
                         onSave(
                             CustomExercise(
                                 name = name.trim(),
                                 sets = sets,
-                                reps = reps,
-                                weight = weight.trim(),
+                                reps = finalReps,
+                                weight = finalWeight,
                                 isBodyweight = isBodyweight,
                                 weightUnit = weightUnit,
                                 isDone = initialExercise?.isDone ?: false,
-                                exerciseId = selectedExerciseId
+                                exerciseId = selectedExerciseId,
+                                usePerSetReps = usePerSetReps,
+                                repsPerSet = finalRepsPerSet,
+                                usePerSetWeights = usePerSetWeights,
+                                weightsPerSet = finalWeightsPerSet
                             )
                         )
                     }

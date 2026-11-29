@@ -59,11 +59,17 @@ private fun ExerciseLogState.toJson(): JSONObject {
         .put("usesStraps", usesStraps)
         .put("isTimed", isTimed)
         .put("timeTarget", timeTarget)
+        .put("usePerSetWeights", usePerSetWeights)
     if (repsSingle != null) o.put("repsSingle", repsSingle)
     if (repsPerSet != null) {
         val a = JSONArray()
         repsPerSet.forEach { a.put(it) }
         o.put("repsPerSet", a)
+    }
+    if (weightsPerSet != null) {
+        val w = JSONArray()
+        weightsPerSet.forEach { w.put(it) }
+        o.put("weightsPerSet", w)
     }
     if (duration != null) o.put("duration", duration)
     if (intensity != null) o.put("intensity", intensity)
@@ -73,6 +79,8 @@ private fun ExerciseLogState.toJson(): JSONObject {
 private fun parseExerciseLog(json: JSONObject): ExerciseLogState {
     val repsArr = json.optJSONArray("repsPerSet")
     val repsPerSet = if (repsArr == null) null else List(repsArr.length()) { repsArr.optInt(it) }
+    val weightsArr = json.optJSONArray("weightsPerSet")
+    val weightsPerSet = if (weightsArr == null) null else List(weightsArr.length()) { weightsArr.optString(it, "") }
     val unitStr = json.optString("weightUnit", "kg")
     val weightUnit = if (unitStr.equals("lbs", ignoreCase = true)) WeightUnit.LBS else WeightUnit.KG
     return ExerciseLogState(
@@ -89,7 +97,9 @@ private fun parseExerciseLog(json: JSONObject): ExerciseLogState {
         isBodyweight = json.optBoolean("isBodyweight", false),
         usesStraps = json.optBoolean("usesStraps", false),
         isTimed = json.optBoolean("isTimed", false),
-        timeTarget = json.optString("timeTarget", "60s")
+        timeTarget = json.optString("timeTarget", "60s"),
+        usePerSetWeights = json.optBoolean("usePerSetWeights", false),
+        weightsPerSet = weightsPerSet
     )
 }
 
