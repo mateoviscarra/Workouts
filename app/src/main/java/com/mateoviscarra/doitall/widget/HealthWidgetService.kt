@@ -9,6 +9,7 @@ import com.mateoviscarra.doitall.R
 import com.mateoviscarra.doitall.data.NutritionRepository
 import com.mateoviscarra.doitall.data.PillLogEntry
 import com.mateoviscarra.doitall.data.SupplementPill
+import com.mateoviscarra.doitall.data.TimeFormatPreference
 import java.time.LocalDate
 
 class HealthWidgetService : RemoteViewsService() {
@@ -77,11 +78,13 @@ private class HealthPillsRemoteViewsFactory(
 
         views.setTextViewText(R.id.widget_pill_name, pill.name)
 
+        val use24Hour = TimeFormatPreference.is24Hour(context)
         val timePart = if (isTaken && item.takenLog != null) {
-            "Taken at ${item.takenLog.takenTime}"
+            val formatted = TimeFormatPreference.formatTime(item.takenLog.takenTime, use24Hour)
+            if (formatted.isNotBlank()) "Taken at $formatted" else "Taken"
         } else {
             val nextTime = pill.reminderTimes.firstOrNull()
-            if (nextTime != null) "Scheduled $nextTime" else "Scheduled today"
+            if (nextTime != null) "Scheduled ${TimeFormatPreference.formatTime(nextTime, use24Hour)}" else "Scheduled today"
         }
         val subtitle = if (pill.dosageDescription.isNotBlank()) {
             "${pill.dosageDescription} • $timePart"

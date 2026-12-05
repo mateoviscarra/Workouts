@@ -74,6 +74,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,6 +96,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -187,6 +190,7 @@ fun NutritionScreen(
     // Dialog & Sheet States
     var showQuickAddDialog by remember { mutableStateOf(false) }
     var entryToEdit by remember { mutableStateOf<FoodLogEntry?>(null) }
+    var entryToDuplicate by remember { mutableStateOf<FoodLogEntry?>(null) }
     var initialSlotForAdd by remember { mutableStateOf(MealSlot.LUNCH) }
 
     var showStapleEditorDialog by remember { mutableStateOf(false) }
@@ -362,6 +366,9 @@ fun NutritionScreen(
                         onMoveEntry = { entry, targetSlot ->
                             viewModel.moveEntrySlot(entry.id, targetSlot)
                             Toast.makeText(context, "Moved ${entry.name} to ${targetSlot.displayName}", Toast.LENGTH_SHORT).show()
+                        },
+                        onDuplicateEntry = { entry ->
+                            entryToDuplicate = entry
                         },
                         onDeleteEntry = { entry ->
                             viewModel.deleteEntry(entry.id)
@@ -606,6 +613,22 @@ fun NutritionScreen(
                 TextButton(onClick = { pillToDelete = null }) {
                     Text("Cancel")
                 }
+            }
+        )
+    }
+
+    // --- DUPLICATE MEAL DIALOG ---
+    entryToDuplicate?.let { sourceEntry ->
+        DuplicateMealDialog(
+            entry = sourceEntry,
+            viewedDateIso = selectedDateIso,
+            onDismiss = { entryToDuplicate = null },
+            onConfirm = { targetDateIso, targetSlot ->
+                viewModel.duplicateEntry(sourceEntry, targetDateIso, targetSlot)
+                entryToDuplicate = null
+                val todayIso = LocalDate.now().toString()
+                val dateLabel = if (targetDateIso == todayIso) "Today" else targetDateIso
+                Toast.makeText(context, "Copied ${sourceEntry.name} to $dateLabel (${targetSlot.displayName})", Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1273,6 +1296,7 @@ private fun DailyLogView(
     onAddSlotEntry: (MealSlot) -> Unit,
     onEntryClick: (FoodLogEntry) -> Unit,
     onMoveEntry: (FoodLogEntry, MealSlot) -> Unit,
+    onDuplicateEntry: (FoodLogEntry) -> Unit,
     onDeleteEntry: (FoodLogEntry) -> Unit,
     onWeightClick: () -> Unit
 ) {
@@ -1400,6 +1424,7 @@ private fun DailyLogView(
                 onAddClick = { onAddSlotEntry(slot) },
                 onEntryClick = onEntryClick,
                 onMoveEntry = onMoveEntry,
+                onDuplicateEntry = onDuplicateEntry,
                 onDeleteEntry = onDeleteEntry
             )
         }
@@ -2711,6 +2736,7 @@ private fun MealSlotCard(
     onAddClick: () -> Unit,
     onEntryClick: (FoodLogEntry) -> Unit,
     onMoveEntry: (FoodLogEntry, MealSlot) -> Unit,
+    onDuplicateEntry: (FoodLogEntry) -> Unit,
     onDeleteEntry: (FoodLogEntry) -> Unit
 ) {
     val totalCals = entries.sumOf { it.totalCalories }
@@ -2768,6 +2794,7 @@ private fun MealSlotCard(
                         entry = entry,
                         onClick = { onEntryClick(entry) },
                         onMove = { targetSlot -> onMoveEntry(entry, targetSlot) },
+                        onDuplicate = { onDuplicateEntry(entry) },
                         onDelete = { onDeleteEntry(entry) }
                     )
                 }
@@ -2782,6 +2809,7 @@ private fun FoodEntryRow(
     entry: FoodLogEntry,
     onClick: () -> Unit,
     onMove: (MealSlot) -> Unit,
+    onDuplicate: () -> Unit,
     onDelete: () -> Unit
 ) {
     var showMoveMenu by remember { mutableStateOf(false) }
@@ -2859,6 +2887,18 @@ private fun FoodEntryRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            IconButton(
+                onClick = onDuplicate,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = "Duplicate meal",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             Box {
                 IconButton(
                     onClick = { showMoveMenu = true },
@@ -2876,6 +2916,17 @@ private fun FoodEntryRow(
                     expanded = showMoveMenu,
                     onDismissRequest = { showMoveMenu = false }
                 ) {
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        text = { Text("Duplicate to Today / Date...", fontWeight = FontWeight.Medium) },
+                        onClick = {
+                            showMoveMenu = false
+                            onDuplicate()
+                        }
+                    )
+                    HorizontalDivider()
                     Text(
                         text = "Move to...",
                         style = MaterialTheme.typography.labelSmall,
@@ -2883,7 +2934,6 @@ private fun FoodEntryRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
-                    HorizontalDivider()
                     MealSlot.entries.forEach { targetSlot ->
                         val isCurrent = targetSlot == entry.mealSlot
                         DropdownMenuItem(
@@ -2915,6 +2965,132 @@ private fun FoodEntryRow(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun DuplicateMealDialog(
+    entry: FoodLogEntry,
+    viewedDateIso: String,
+    onDismiss: () -> Unit,
+    onConfirm: (targetDateIso: String, targetSlot: MealSlot) -> Unit
+) {
+    val todayIso = remember { LocalDate.now().toString() }
+    var targetDateIso by remember { mutableStateOf(todayIso) }
+    var targetSlot by remember { mutableStateOf(entry.mealSlot) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    val formattedDate = remember(targetDateIso, todayIso) {
+        if (targetDateIso == todayIso) {
+            "Today ($todayIso)"
+        } else {
+            runCatching {
+                LocalDate.parse(targetDateIso).format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault()))
+            }.getOrDefault(targetDateIso)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Duplicate Meal") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Copy \"${entry.name}\" (${entry.totalCalories} kcal) without modifying the original entry.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Text(
+                    text = "Copy to Date: $formattedDate",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = targetDateIso == todayIso,
+                        onClick = { targetDateIso = todayIso },
+                        label = { Text("Today") }
+                    )
+                    if (viewedDateIso != todayIso) {
+                        FilterChip(
+                            selected = targetDateIso == viewedDateIso,
+                            onClick = { targetDateIso = viewedDateIso },
+                            label = { Text("Viewed Day") }
+                        )
+                    }
+                    FilterChip(
+                        selected = targetDateIso != todayIso && targetDateIso != viewedDateIso,
+                        onClick = { showDatePicker = true },
+                        label = { Text("Pick Date...") }
+                    )
+                }
+
+                Text(
+                    text = "Meal Slot",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    MealSlot.entries.forEach { slot ->
+                        FilterChip(
+                            selected = targetSlot == slot,
+                            onClick = { targetSlot = slot },
+                            label = { Text(slot.displayName) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(targetDateIso, targetSlot) }) {
+                Text("Copy Meal")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+
+    if (showDatePicker) {
+        val initialMillis = remember(targetDateIso) {
+            runCatching { LocalDate.parse(targetDateIso) }.getOrDefault(LocalDate.now())
+                .toEpochDay() * 24L * 60L * 60L * 1000L
+        }
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            targetDateIso = LocalDate.ofEpochDay(millis / (24L * 60L * 60L * 1000L)).toString()
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 }

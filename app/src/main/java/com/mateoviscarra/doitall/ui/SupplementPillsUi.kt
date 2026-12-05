@@ -82,8 +82,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mateoviscarra.doitall.data.PillLogEntry
 import com.mateoviscarra.doitall.data.SupplementPill
+import com.mateoviscarra.doitall.data.TimeFormatPreference
 import com.mateoviscarra.doitall.network.GeminiVisionClient
 import kotlinx.coroutines.launch
 import java.io.File
@@ -106,6 +108,8 @@ fun PillsDailyLogCard(
     onPillClick: (SupplementPill) -> Unit,
     onManagePillsClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val use24Hour by TimeFormatPreference.flow(context).collectAsStateWithLifecycle()
     var logToEditTime by remember { mutableStateOf<PillLogEntry?>(null) }
     val selectedDate = remember(selectedDateIso) {
         runCatching { LocalDate.parse(selectedDateIso) }.getOrDefault(LocalDate.now())
@@ -279,7 +283,11 @@ fun PillsDailyLogCard(
 
                             val statusBadge = when {
                                 isTaken -> Triple(
-                                    if (takenLog!!.takenTime.isNotBlank()) "Taken ${takenLog.takenTime}" else "Taken",
+                                    if (takenLog!!.takenTime.isNotBlank()) {
+                                        "Taken ${TimeFormatPreference.formatTime(takenLog.takenTime, use24Hour)}"
+                                    } else {
+                                        "Taken"
+                                    },
                                     MaterialTheme.colorScheme.primaryContainer,
                                     MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -289,12 +297,13 @@ fun PillsDailyLogCard(
                                     MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 isDueToday -> Triple(
-                                    "Due ${pill.reminderTimes.firstOrNull() ?: ""}",
+                                    "Due ${pill.reminderTimes.firstOrNull()?.let { TimeFormatPreference.formatTime(it, use24Hour) } ?: ""}",
                                     MaterialTheme.colorScheme.tertiaryContainer,
                                     MaterialTheme.colorScheme.onTertiaryContainer
                                 )
                                 else -> Triple(
-                                    pill.reminderTimes.joinToString(", ").ifBlank { "Scheduled" },
+                                    pill.reminderTimes.joinToString(", ") { TimeFormatPreference.formatTime(it, use24Hour) }
+                                        .ifBlank { "Scheduled" },
                                     MaterialTheme.colorScheme.surfaceVariant,
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -351,7 +360,7 @@ fun PillsDailyLogCard(
         val timePickerState = rememberTimePickerState(
             initialHour = parsed.hour,
             initialMinute = parsed.minute,
-            is24Hour = true
+            is24Hour = use24Hour
         )
         AlertDialog(
             onDismissRequest = { logToEditTime = null },
@@ -387,6 +396,7 @@ fun PillsManagementView(
     onToggleNotification: (SupplementPill, Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val use24Hour by TimeFormatPreference.flow(context).collectAsStateWithLifecycle()
     var pendingNotificationPill by remember { mutableStateOf<SupplementPill?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -513,7 +523,9 @@ fun PillsManagementView(
                                             DayOfWeek.of(dayNum).getDisplayName(TextStyle.SHORT, Locale.getDefault())
                                         }
                                     }
-                                    val timesText = pill.reminderTimes.joinToString(", ").ifBlank { "No time set" }
+                                    val timesText = pill.reminderTimes
+                                        .joinToString(", ") { TimeFormatPreference.formatTime(it, use24Hour) }
+                                        .ifBlank { "No time set" }
                                     Text(
                                         text = "$daysText @ $timesText",
                                         style = MaterialTheme.typography.bodySmall,
@@ -616,6 +628,7 @@ fun PillEditorDialog(
     onSave: (SupplementPill) -> Unit
 ) {
     val context = LocalContext.current
+    val use24Hour by TimeFormatPreference.flow(context).collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     var name by remember { mutableStateOf(initialPill?.name ?: "") }
@@ -897,7 +910,7 @@ fun PillEditorDialog(
                         InputChip(
                             selected = true,
                             onClick = {},
-                            label = { Text(t) },
+                            label = { Text(TimeFormatPreference.formatTime(t, use24Hour)) },
                             trailingIcon = if (reminderTimes.size > 1) {
                                 {
                                     Icon(
@@ -988,7 +1001,7 @@ fun PillEditorDialog(
     )
 
     if (showTimePicker) {
-        val timePickerState = rememberTimePickerState(initialHour = 9, initialMinute = 0, is24Hour = true)
+        val timePickerState = rememberTimePickerState(initialHour = 9, initialMinute = 0, is24Hour = use24Hour)
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
             title = { Text("Add Reminder Time") },

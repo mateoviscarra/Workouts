@@ -103,6 +103,7 @@ import com.mateoviscarra.doitall.data.HandScaleReference
 import com.mateoviscarra.doitall.data.NutritionGoals
 import com.mateoviscarra.doitall.data.NutritionRepository
 import com.mateoviscarra.doitall.data.RecoverableDriveAuthException
+import com.mateoviscarra.doitall.data.TimeFormatPreference
 import com.mateoviscarra.doitall.data.UserProfile
 import com.mateoviscarra.doitall.data.WorkoutPlan
 import com.mateoviscarra.doitall.ui.theme.ThemeMode
@@ -150,6 +151,7 @@ fun SettingsScreen(
 
     val authState = calendarManager.getAuthState()
     val themeMode by themeStore.themeMode.collectAsStateWithLifecycle()
+    val use24Hour by TimeFormatPreference.flow(context).collectAsStateWithLifecycle()
     val driveSyncState by DriveSyncManager.stateFlow(context).collectAsStateWithLifecycle()
     var driveAccountEmail by remember { mutableStateOf(DriveSyncManager.getSignedInAccount(context)?.email) }
     var hasDriveScope by remember { mutableStateOf(DriveSyncManager.hasDriveScope(context)) }
@@ -459,10 +461,11 @@ fun SettingsScreen(
                     }
 
                     SettingsCategoryGroup(title = "App") {
+                        val timeFormatSummary = if (use24Hour) "24-hour" else "AM/PM"
                         SettingsMenuRow(
                             icon = Icons.Outlined.Palette,
                             title = "Appearance",
-                            subtitle = themeSummary,
+                            subtitle = "$themeSummary • $timeFormatSummary",
                             onClick = { activeSection = SettingsSection.APPEARANCE }
                         )
                         SettingsRowDivider()
@@ -947,12 +950,9 @@ fun SettingsScreen(
                             color = if (hasDriveScope) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        val lastSyncedLabel = remember(driveSyncState.lastSyncTimeMs) {
+                        val lastSyncedLabel = remember(driveSyncState.lastSyncTimeMs, use24Hour) {
                             if (driveSyncState.lastSyncTimeMs > 0L) {
-                                val formatted = Instant.ofEpochMilli(driveSyncState.lastSyncTimeMs)
-                                    .atZone(ZoneId.systemDefault())
-                                    .format(DateTimeFormatter.ofPattern("MMM d, yyyy 'at' HH:mm", Locale.US))
-                                "Last synced: $formatted"
+                                "Last synced: ${TimeFormatPreference.formatEpochDateTime(driveSyncState.lastSyncTimeMs, use24Hour)}"
                             } else {
                                 "Last synced: Never"
                             }
@@ -1176,8 +1176,8 @@ fun SettingsScreen(
                 SettingsSection.APPEARANCE -> {
                     SettingsInfoBanner(
                         icon = Icons.Outlined.Palette,
-                        title = "App Theme",
-                        description = "Switch between Light, Dark, or follow your Android system theme across the app and home screen widget."
+                        title = "App Theme & Time Format",
+                        description = "Switch between Light, Dark, or system theme, and choose whether clocks and time pickers use 12-hour AM/PM or 24-hour (military) time."
                     )
 
                     SettingsSectionCard {
@@ -1204,6 +1204,34 @@ fun SettingsScreen(
                                 selected = themeMode == ThemeMode.DARK,
                                 onClick = { themeStore.setThemeMode(ThemeMode.DARK) },
                                 label = { Text("Dark") }
+                            )
+                        }
+                    }
+
+                    SettingsSectionCard {
+                        Text(
+                            text = "Time Format",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Applies to time pickers, pill schedules & logs, workout finish times, and the home screen widget.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = !use24Hour,
+                                onClick = { TimeFormatPreference.setUse24Hour(context, false) },
+                                label = { Text("AM / PM (12-hour)") }
+                            )
+                            FilterChip(
+                                selected = use24Hour,
+                                onClick = { TimeFormatPreference.setUse24Hour(context, true) },
+                                label = { Text("24-hour (Military)") }
                             )
                         }
                     }

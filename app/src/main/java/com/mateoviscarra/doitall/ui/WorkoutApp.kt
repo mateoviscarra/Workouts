@@ -1,5 +1,6 @@
 package com.mateoviscarra.doitall.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -13,8 +14,12 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +47,11 @@ private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CALENDAR_SETTINGS = "calendar_settings"
 private const val ROUTE_CUSTOM = "custom_workout"
 
+private const val NAV_PREFS_NAME = "nav_state_prefs"
+private const val KEY_LAST_ROUTE = "last_route"
+private const val KEY_LAST_ROUTE_TS = "last_route_ts"
+private const val NAV_RESTORE_WINDOW_MS = 4L * 60L * 60L * 1000L
+
 fun workoutDetailRoute(index: Int) = "$ROUTE_DETAIL/$index"
 
 fun routineEditorRoute(dayIndex: Int = -1) = "$ROUTE_ROUTINE_EDITOR/$dayIndex"
@@ -66,6 +76,61 @@ fun WorkoutApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val isTopLevelRoute = currentRoute in listOf(ROUTE_WORKOUTS, ROUTE_NUTRITION)
+
+    val navPrefs = remember {
+        context.applicationContext.getSharedPreferences(NAV_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+    var didAttemptRestore by rememberSaveable { mutableStateOf(false) }
+
+    // Restore active workout/nutrition screen if Android killed the process while backgrounded
+    LaunchedEffect(Unit) {
+        if (!didAttemptRestore) {
+            didAttemptRestore = true
+            val current = navController.currentBackStackEntry?.destination?.route
+            if (current == ROUTE_WORKOUTS) {
+                val savedRoute = navPrefs.getString(KEY_LAST_ROUTE, null)
+                val savedTs = navPrefs.getLong(KEY_LAST_ROUTE_TS, 0L)
+                val isFresh = savedTs > 0L && (System.currentTimeMillis() - savedTs) <= NAV_RESTORE_WINDOW_MS
+                if (!savedRoute.isNullOrBlank() && savedRoute != ROUTE_WORKOUTS && isFresh) {
+                    val isValidDetail = if (savedRoute.startsWith("$ROUTE_DETAIL/")) {
+                        val idx = savedRoute.removePrefix("$ROUTE_DETAIL/").toIntOrNull()
+                        idx != null && idx in legacyPlan.schedule.indices
+                    } else {
+                        savedRoute in listOf(ROUTE_CUSTOM, ROUTE_NUTRITION)
+                    }
+                    if (isValidDetail) {
+                        navController.navigate(savedRoute) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Persist current concrete route whenever navigation settles
+    LaunchedEffect(navBackStackEntry) {
+        val entry = navBackStackEntry ?: return@LaunchedEffect
+        val route = entry.destination.route ?: return@LaunchedEffect
+        val concreteRoute = when {
+            route == ROUTE_WORKOUTS -> ROUTE_WORKOUTS
+            route == "$ROUTE_DETAIL/{index}" -> {
+                val idx = entry.arguments?.getInt("index")
+                if (idx != null) workoutDetailRoute(idx) else null
+            }
+            route == ROUTE_CUSTOM -> ROUTE_CUSTOM
+            route == ROUTE_NUTRITION -> ROUTE_NUTRITION
+            else -> null
+        }
+        if (concreteRoute == ROUTE_WORKOUTS) {
+            navPrefs.edit().remove(KEY_LAST_ROUTE).remove(KEY_LAST_ROUTE_TS).apply()
+        } else if (concreteRoute != null) {
+            navPrefs.edit()
+                .putString(KEY_LAST_ROUTE, concreteRoute)
+                .putLong(KEY_LAST_ROUTE_TS, System.currentTimeMillis())
+                .apply()
+        }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

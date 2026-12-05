@@ -34,6 +34,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mateoviscarra.doitall.data.TimeFormatPreference
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,6 +80,8 @@ fun UnifiedFinishWorkoutDialog(
     ) -> Unit
 ) {
     var uncheckAfter by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    val use24Hour by TimeFormatPreference.flow(context).collectAsStateWithLifecycle()
     var syncToCalendar by remember { mutableStateOf(isCalendarConnected) }
     var durationMinutes by remember(initialDurationMinutes) { mutableIntStateOf(initialDurationMinutes) }
     var timingOption by remember(isCardioSession) {
@@ -326,7 +331,7 @@ fun UnifiedFinishWorkoutDialog(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "Start: ${customStartTime.format(DateTimeFormatter.ofPattern("h:mm a"))}",
+                                            text = "Start: ${TimeFormatPreference.formatLocalTime(customStartTime, use24Hour)}",
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                         TextButton(onClick = { showTimePicker = true }) {
@@ -395,7 +400,7 @@ fun UnifiedFinishWorkoutDialog(
         val timePickerState = rememberTimePickerState(
             initialHour = customStartTime.hour,
             initialMinute = customStartTime.minute,
-            is24Hour = false
+            is24Hour = use24Hour
         )
         AlertDialog(
             onDismissRequest = { showTimePicker = false },

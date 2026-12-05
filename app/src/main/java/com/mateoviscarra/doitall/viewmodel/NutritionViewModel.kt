@@ -218,6 +218,17 @@ class NutritionViewModel @JvmOverloads constructor(
         repository.updateFoodLogEntry(entry)
     }
 
+    fun duplicateEntry(entry: FoodLogEntry, targetDateIso: String, targetSlot: MealSlot) {
+        val nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        val copy = entry.copy(
+            id = java.util.UUID.randomUUID().toString(),
+            dateIso = targetDateIso,
+            time = nowTime,
+            mealSlot = targetSlot
+        )
+        repository.addFoodLogEntry(copy)
+    }
+
     fun moveEntrySlot(entryId: String, newSlot: MealSlot) {
         val entry = allFoodLogs.value.firstOrNull { it.id == entryId } ?: return
         if (entry.mealSlot != newSlot) {
