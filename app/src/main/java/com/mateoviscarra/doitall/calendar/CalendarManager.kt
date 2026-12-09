@@ -4,22 +4,26 @@ import android.accounts.Account
 import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.util.Log
+import com.google.android.gms.auth.GoogleAuthUtil
+import com.google.android.gms.auth.UserRecoverableAuthException
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.Scope
+import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
 import com.google.api.services.calendar.Calendar
 import com.google.api.services.calendar.CalendarScopes
-import com.google.api.services.calendar.model.CalendarListEntry
 import com.google.api.services.calendar.model.Event
 import com.google.api.services.calendar.model.EventDateTime
 import com.google.api.services.calendar.model.EventReminder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -29,6 +33,11 @@ private const val TAG = "CalendarManager"
 
 const val CALENDAR_SCOPES = CalendarScopes.CALENDAR_EVENTS
 const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+
+class RecoverableCalendarAuthException(
+    val recoveryIntent: Intent?,
+    message: String
+) : Exception(message)
 
 data class CalendarAuthState(
     val isConnected: Boolean,
@@ -127,7 +136,7 @@ class CalendarManager(private val context: Context) {
     suspend fun disconnect() = withContext(Dispatchers.Main) {
         val client = getGoogleSignInClient()
         try {
-            client.signOut()
+            client.signOut().await()
         } catch (e: Exception) {
             Log.w(TAG, "signOut error", e)
         }
@@ -139,11 +148,12 @@ class CalendarManager(private val context: Context) {
     }
 
     fun getSelectedCalendarId(): String {
-        return prefs.getString(KEY_SELECTED_CALENDAR, "primary") ?: "primary"
+        return prefs.getString(KEY_SELECTED_CALENDAR, "primary")?.trim()?.ifBlank { "primary" } ?: "primary"
     }
 
     fun setSelectedCalendarId(calendarId: String) {
-        prefs.edit().putString(KEY_SELECTED_CALENDAR, calendarId).apply()
+        val clean = calendarId.trim().ifBlank { "primary" }
+        prefs.edit().putString(KEY_SELECTED_CALENDAR, clean).apply()
     }
 
     @Suppress("DEPRECATION")
@@ -159,90 +169,88 @@ class CalendarManager(private val context: Context) {
             return null
         }
 
+        val googleAccount = account.account ?: Account(email, "com.google")
+        val scopeString = "oauth2:$CALENDAR_SCOPES"
         Log.d(TAG, "requestAuthToken for: $email")
 
-        // Use AccountManager with the correct scope format
-        val accountManager = AccountManager.get(context)
-        val googleAccount = Account(email, "com.google")
-
         return try {
-            // Try with oauth2: prefix to get OAuth token instead of legacy auth token
-            val bundle = accountManager.getAuthToken(
-                googleAccount,
-                "oauth2:${CALENDAR_SCOPES}",
-                false,
-                null,
-                null
-            ).result
-            var token = bundle?.getString(AccountManager.KEY_AUTHTOKEN)
-            
-            // If that didn't work, try the direct scope
-            if (token == null) {
-                Log.d(TAG, "Trying with direct scope")
-                val bundle2 = accountManager.getAuthToken(
+            val token = GoogleAuthUtil.getToken(context, googleAccount, scopeString)
+            setAuthSuccess()
+            token
+        } catch (e: UserRecoverableAuthException) {
+            Log.w(TAG, "requestAuthToken: user recoverable auth required", e)
+            setAuthFailure("Google Calendar authorization required. Please reconnect in Calendar Settings.")
+            throw RecoverableCalendarAuthException(e.intent, "Google Calendar consent required.")
+        } catch (e: Exception) {
+            Log.w(TAG, "GoogleAuthUtil.getToken failed, trying AccountManager fallback", e)
+            try {
+                val accountManager = AccountManager.get(context)
+                val bundle = accountManager.getAuthToken(
                     googleAccount,
-                    CALENDAR_SCOPES,
+                    scopeString,
                     false,
                     null,
                     null
                 ).result
-                token = bundle2?.getString(AccountManager.KEY_AUTHTOKEN)
+                val recoveryIntent = bundle?.getParcelable<Intent>(AccountManager.KEY_INTENT)
+                if (recoveryIntent != null) {
+                    setAuthFailure("Google Calendar consent required. Please reconnect in Calendar Settings.")
+                    throw RecoverableCalendarAuthException(recoveryIntent, "Google Calendar consent required.")
+                }
+                val token = bundle?.getString(AccountManager.KEY_AUTHTOKEN)
+                if (token != null) {
+                    setAuthSuccess()
+                } else {
+                    setAuthFailure("Unable to retrieve Google Calendar token. Please reconnect in Settings.")
+                }
+                token
+            } catch (rec: RecoverableCalendarAuthException) {
+                throw rec
+            } catch (amEx: Exception) {
+                Log.e(TAG, "requestAuthToken failed", amEx)
+                setAuthFailure("Authentication error: ${amEx.localizedMessage ?: "Token request rejected"}. Please reconnect in Settings.")
+                null
             }
-            
-            Log.d(TAG, "requestAuthToken: got token=${token != null}")
-            if (token != null) {
-                setAuthSuccess()
-            } else {
-                setAuthFailure("Unable to retrieve Google Calendar token. Please reconnect in Settings.")
-            }
-            token
-        } catch (e: Exception) {
-            Log.e(TAG, "requestAuthToken failed", e)
-            setAuthFailure("Authentication error: ${e.localizedMessage ?: "Token request rejected"}. Please reconnect in Settings.")
-            null
         }
     }
 
-    private suspend fun getCalendarService(): Calendar? = withContext(Dispatchers.IO) {
-        // Always try to get fresh account and token
+    @Suppress("DEPRECATION")
+    private fun clearOAuthToken(token: String) {
+        runCatching { GoogleAuthUtil.clearToken(context, token) }
+        runCatching { AccountManager.get(context).invalidateAuthToken("com.google", token) }
+    }
+
+    private fun buildCalendarService(authToken: String): Calendar {
+        val transport = NetHttpTransport()
+        val jsonFactory = GsonFactory.getDefaultInstance()
+        val credential = com.google.api.client.http.HttpRequestInitializer { request ->
+            request.headers.setAuthorization("Bearer $authToken")
+        }
+        return Calendar.Builder(transport, jsonFactory, credential)
+            .setApplicationName("Workouts")
+            .build()
+    }
+
+    private suspend fun <T> executeWithTokenRetry(block: (Calendar) -> T): T = withContext(Dispatchers.IO) {
         invalidateAccountCache()
-        
-        val account = getLastSignedInAccount() ?: run {
-            Log.e(TAG, "getCalendarService: no account")
-            setAuthFailure("Not signed in to Google account")
-            return@withContext null
-        }
-        val email = account.email ?: run {
-            Log.e(TAG, "getCalendarService: no email")
-            setAuthFailure("Google account has no email")
-            return@withContext null
-        }
-        val authToken = requestAuthToken() ?: run {
-            Log.e(TAG, "getCalendarService: no auth token")
-            return@withContext null
-        }
-
-        Log.d(TAG, "getCalendarService: creating service for $email")
-
+        val firstToken = requestAuthToken()
+            ?: throw IllegalStateException(lastAuthError ?: "Google Calendar authorization required. Please reconnect in Settings.")
         try {
-            val transport = NetHttpTransport()
-            val jsonFactory = GsonFactory.getDefaultInstance()
-
-            val credential = object : com.google.api.client.http.HttpRequestInitializer {
-                override fun initialize(request: com.google.api.client.http.HttpRequest) {
-                    request.headers.setAuthorization("Bearer $authToken")
-                }
-            }
-
-            val service = Calendar.Builder(transport, jsonFactory, credential)
-                .setApplicationName("Workouts")
-                .build()
-
+            val service = buildCalendarService(firstToken)
             cachedService = service
-            service
-        } catch (e: Exception) {
-            Log.e(TAG, "getCalendarService failed", e)
-            null
+            block(service)
+        } catch (e: GoogleJsonResponseException) {
+            if (e.statusCode == 401) {
+                Log.w(TAG, "401 Unauthorized from Calendar API; clearing token and retrying once")
+                clearOAuthToken(firstToken)
+                val freshToken = requestAuthToken()
+                    ?: throw IllegalStateException(lastAuthError ?: "Google Calendar session expired. Please reconnect in Settings.")
+                val retryService = buildCalendarService(freshToken)
+                cachedService = retryService
+                block(retryService)
+            } else {
+                throw e
+            }
         }
     }
 
@@ -253,29 +261,22 @@ class CalendarManager(private val context: Context) {
 
     suspend fun getAvailableCalendars(): Result<List<CalendarInfo>> = withContext(Dispatchers.IO) {
         try {
-            invalidateServiceCache()
-            val service = getCalendarService() ?: return@withContext Result.failure(
-                Exception(lastAuthError ?: "Google Calendar authorization required. Please reconnect in Settings.")
-            )
+            val calendars = executeWithTokenRetry { service ->
+                val calendarList = service.calendarList().list()
+                    .setMaxResults(100)
+                    .setShowHidden(false)
+                    .execute()
 
-            Log.d(TAG, "Fetching calendar list...")
-            val calendarList = service.calendarList().list()
-                .setMaxResults(100)
-                .setShowHidden(false)
-                .execute()
-            
-            Log.d(TAG, "Got ${calendarList.items?.size ?: 0} calendars")
-
-            val calendars = calendarList.items?.map { entry ->
-                CalendarInfo(
-                    id = entry.id ?: "",
-                    summary = entry.summary ?: "Unknown",
-                    description = entry.description,
-                    backgroundColor = entry.backgroundColor,
-                    foregroundColor = entry.foregroundColor
-                )
-            } ?: emptyList()
-
+                calendarList.items?.map { entry ->
+                    CalendarInfo(
+                        id = entry.id ?: "",
+                        summary = entry.summary ?: "Unknown",
+                        description = entry.description,
+                        backgroundColor = entry.backgroundColor,
+                        foregroundColor = entry.foregroundColor
+                    )
+                } ?: emptyList()
+            }
             Result.success(calendars)
         } catch (e: Exception) {
             Log.e(TAG, "getAvailableCalendars failed", e)
@@ -293,41 +294,67 @@ class CalendarManager(private val context: Context) {
         description: String? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
-            invalidateServiceCache()
-            val service = getCalendarService() ?: return@withContext Result.failure(
-                Exception(lastAuthError ?: "Google Calendar authorization required. Please reconnect in Settings.")
-            )
-
+            val calendarId = getSelectedCalendarId()
             val startDateTime = LocalDateTime.of(date.year, date.monthValue, date.dayOfMonth, startHour, startMinute)
             val endDateTime = startDateTime.plusMinutes(durationMinutes.toLong())
-
             val zoneId = ZoneId.systemDefault()
 
             val event = Event()
                 .setSummary(title)
                 .setDescription(description ?: "Workout scheduled from Workouts")
 
-            val start = EventDateTime()
+            event.start = EventDateTime()
                 .setDateTime(com.google.api.client.util.DateTime(startDateTime.atZone(zoneId).toInstant().toString()))
                 .setTimeZone(zoneId.id)
-            event.start = start
 
-            val end = EventDateTime()
+            event.end = EventDateTime()
                 .setDateTime(com.google.api.client.util.DateTime(endDateTime.atZone(zoneId).toInstant().toString()))
                 .setTimeZone(zoneId.id)
-            event.end = end
 
             val reminders = EventReminder()
                 .setMethod("popup")
                 .setMinutes(30)
-            event.reminders = com.google.api.services.calendar.model.Event.Reminders()
+            event.reminders = Event.Reminders()
                 .setUseDefault(false)
                 .setOverrides(listOf(reminders))
 
-            val calendarId = getSelectedCalendarId()
-
-            val createdEvent = service.events().insert(calendarId, event).execute()
+            val createdEvent = executeWithTokenRetry { service ->
+                service.events().insert(calendarId, event).execute()
+            }
             Result.success(createdEvent.id ?: "")
+        } catch (e: GoogleJsonResponseException) {
+            Log.e(TAG, "createWorkoutEvent Google API error: ${e.statusCode} ${e.details?.message}", e)
+            invalidateServiceCache()
+            val friendlyMsg = when (e.statusCode) {
+                404 -> "Calendar ID '${getSelectedCalendarId()}' was not found. Check Calendar Settings (use 'primary' or your full ...@group.calendar.google.com ID)."
+                401, 403 -> "Google Calendar permission expired or denied (${e.statusCode}). Please reconnect in Calendar Settings."
+                else -> e.details?.message ?: e.localizedMessage ?: "Google Calendar error (${e.statusCode})"
+            }
+            Result.failure(Exception(friendlyMsg, e))
+        } catch (e: Exception) {
+            Log.e(TAG, "createWorkoutEvent failed", e)
+            invalidateServiceCache()
+            Result.failure(e)
+        }
+    }
+
+    suspend fun testCalendarAccess(): Result<String> = withContext(Dispatchers.IO) {
+        val calendarId = getSelectedCalendarId()
+        try {
+            executeWithTokenRetry { service ->
+                service.events().list(calendarId)
+                    .setMaxResults(1)
+                    .execute()
+            }
+            Result.success("Connected & verified calendar '$calendarId'!")
+        } catch (e: GoogleJsonResponseException) {
+            invalidateServiceCache()
+            val friendlyMsg = when (e.statusCode) {
+                404 -> "Calendar ID '$calendarId' was not found. Use 'primary' or your full ...@group.calendar.google.com ID."
+                401, 403 -> "Google Calendar permission expired or denied (${e.statusCode}). Please reconnect."
+                else -> e.details?.message ?: e.localizedMessage ?: "Google Calendar error (${e.statusCode})"
+            }
+            Result.failure(Exception(friendlyMsg, e))
         } catch (e: Exception) {
             invalidateServiceCache()
             Result.failure(e)
@@ -336,20 +363,18 @@ class CalendarManager(private val context: Context) {
 
     suspend fun getUpcomingWorkouts(maxResults: Int = 10): Result<List<Event>> = withContext(Dispatchers.IO) {
         try {
-            val service = getCalendarService() ?: return@withContext Result.failure(
-                Exception(lastAuthError ?: "Google Calendar authorization required. Please reconnect in Settings.")
-            )
-
             val now = com.google.api.client.util.DateTime(System.currentTimeMillis())
-            val events = service.events().list("primary")
-                .setMaxResults(maxResults)
-                .setTimeMin(now)
-                .setQ("Workout")
-                .setOrderBy("startTime")
-                .setSingleEvents(true)
-                .execute()
-
-            Result.success(events.items ?: emptyList())
+            val items = executeWithTokenRetry { service ->
+                service.events().list("primary")
+                    .setMaxResults(maxResults)
+                    .setTimeMin(now)
+                    .setQ("Workout")
+                    .setOrderBy("startTime")
+                    .setSingleEvents(true)
+                    .execute()
+                    .items ?: emptyList()
+            }
+            Result.success(items)
         } catch (e: Exception) {
             invalidateServiceCache()
             Result.failure(e)

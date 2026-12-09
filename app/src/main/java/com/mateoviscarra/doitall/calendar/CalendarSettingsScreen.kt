@@ -106,6 +106,19 @@ fun CalendarSettingsScreen(
         }
     }
 
+    val consentRecoveryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            calendarManager.setAuthSuccess()
+            connectionStatus = calendarManager.getAuthState()
+            errorMessage = null
+            successMessage = "Google Calendar permissions verified!"
+        } else {
+            errorMessage = "Google Calendar authorization was cancelled."
+        }
+    }
+
     val signInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -497,6 +510,58 @@ fun CalendarSettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                        } else if (calendarIdInput.isNotBlank() && !calendarIdInput.contains("@")) {
+                            Text(
+                                text = "Warning: Secondary Calendar IDs usually end in @group.calendar.google.com. A partial ID will fail with 404 Not Found.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (calendarIdInput != "primary") {
+                                OutlinedButton(
+                                    onClick = {
+                                        calendarIdInput = "primary"
+                                        calendarManager.setSelectedCalendarId("primary")
+                                        isEditing = false
+                                        errorMessage = null
+                                        successMessage = "Switched to primary calendar!"
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Use Primary")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    calendarManager.setSelectedCalendarId(calendarIdInput)
+                                    isEditing = false
+                                    errorMessage = null
+                                    successMessage = null
+                                    scope.launch {
+                                        val res = calendarManager.testCalendarAccess()
+                                        res.onSuccess { msg ->
+                                            successMessage = msg
+                                            connectionStatus = calendarManager.getAuthState()
+                                        }.onFailure { err ->
+                                            val recIntent = (err as? RecoverableCalendarAuthException)?.recoveryIntent
+                                            if (recIntent != null) {
+                                                consentRecoveryLauncher.launch(recIntent)
+                                            } else {
+                                                errorMessage = err.localizedMessage ?: "Calendar test failed"
+                                                connectionStatus = calendarManager.getAuthState()
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Test Connection")
+                            }
                         }
                     }
                 }
