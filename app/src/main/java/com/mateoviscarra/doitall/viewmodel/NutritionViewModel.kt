@@ -344,7 +344,11 @@ class NutritionViewModel @JvmOverloads constructor(
 
     fun openScanSheet() {
         _aiScanState.update {
-            it.copy(showSheet = true, useHandScale = handScaleRef.value.enabled)
+            it.copy(
+                showSheet = true,
+                useHandScale = handScaleRef.value.enabled,
+                deepAnalysis = false
+            )
         }
     }
 
@@ -404,6 +408,7 @@ class NutritionViewModel @JvmOverloads constructor(
         _aiScanState.update {
             it.copy(
                 scannedResult = null,
+                deepAnalysis = false,
                 isRefining = false,
                 lastAnalyzedUris = emptyList(),
                 lastAnalyzedNote = "",
@@ -563,7 +568,7 @@ class NutritionViewModel @JvmOverloads constructor(
     }
 
     fun openMenuCoachSheet() {
-        _menuCoachState.update { it.copy(showSheet = true) }
+        _menuCoachState.update { it.copy(showSheet = true, deepAnalysis = false) }
     }
 
     fun dismissMenuCoachSheet() {
@@ -615,7 +620,7 @@ class NutritionViewModel @JvmOverloads constructor(
     }
 
     fun dismissMenuAdviceResult() {
-        _menuCoachState.update { it.copy(adviceResult = null) }
+        _menuCoachState.update { it.copy(adviceResult = null, deepAnalysis = false) }
     }
 
     fun dismissMenuError() {

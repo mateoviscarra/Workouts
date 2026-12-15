@@ -503,7 +503,11 @@ fun CardioWorkoutScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Syncs to History & Calendar",
+                                    text = if (calendarManager.isConnected()) {
+                                        "Syncs to History & Calendar"
+                                    } else {
+                                        "Syncs to History (Calendar not connected)"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                                 )

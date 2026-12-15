@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -713,9 +715,14 @@ fun PillEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // AI Supplement Label Scanner row
+                val isAiConfigured = apiKey.isNotBlank()
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                    color = if (isAiConfigured) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -726,14 +733,30 @@ fun PillEditorDialog(
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = if (isAiConfigured) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                },
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Scan Bottle / Supplement Facts with AI",
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isAiConfigured) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                }
+                            )
+                        }
+                        if (!isAiConfigured) {
+                            Text(
+                                text = "Connect Gemini API key in Settings to enable",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                             )
                         }
                         if (isScanningLabel) {
@@ -751,11 +774,27 @@ fun PillEditorDialog(
                             ) {
                                 FilledTonalButton(
                                     onClick = {
-                                        val cacheDir = File(context.cacheDir, "camera").apply { mkdirs() }
-                                        val tempFile = File(cacheDir, "supp_${System.currentTimeMillis()}.jpg")
-                                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempFile)
-                                        scanTempUri = uri
-                                        cameraLauncher.launch(uri)
+                                        if (!isAiConfigured) {
+                                            Toast.makeText(
+                                                context,
+                                                "Add your Gemini API key in Settings → AI Vision Scanner to scan labels.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        } else {
+                                            val cacheDir = File(context.cacheDir, "camera").apply { mkdirs() }
+                                            val tempFile = File(cacheDir, "supp_${System.currentTimeMillis()}.jpg")
+                                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempFile)
+                                            scanTempUri = uri
+                                            cameraLauncher.launch(uri)
+                                        }
+                                    },
+                                    colors = if (isAiConfigured) {
+                                        ButtonDefaults.filledTonalButtonColors()
+                                    } else {
+                                        ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        )
                                     },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
@@ -766,7 +805,27 @@ fun PillEditorDialog(
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        if (!isAiConfigured) {
+                                            Toast.makeText(
+                                                context,
+                                                "Add your Gemini API key in Settings → AI Vision Scanner to scan labels.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        } else {
+                                            galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        }
+                                    },
+                                    colors = if (isAiConfigured) {
+                                        ButtonDefaults.outlinedButtonColors()
+                                    } else {
+                                        ButtonDefaults.outlinedButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        )
+                                    },
+                                    border = if (isAiConfigured) {
+                                        ButtonDefaults.outlinedButtonBorder
+                                    } else {
+                                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                     },
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)

@@ -981,25 +981,48 @@ fun SettingsScreen(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !hasDriveScope) {
+                                    Toast.makeText(
+                                        context,
+                                        "Connect Google Drive below first to enable Auto-Sync.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val autoSyncTint = if (hasDriveScope) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Auto-Sync on App Updates",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    color = autoSyncTint
                                 )
                                 Text(
-                                    text = "Automatically updates Drive ~12s after workouts, meals, weight, or routine changes",
+                                    text = if (hasDriveScope) {
+                                        "Automatically updates Drive ~12s after workouts, meals, weight, or routine changes"
+                                    } else {
+                                        "Connect Google Drive below to enable automatic cloud sync"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (hasDriveScope) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                    }
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Switch(
-                                checked = driveSyncState.autoSyncEnabled,
+                                checked = driveSyncState.autoSyncEnabled && hasDriveScope,
+                                enabled = hasDriveScope,
                                 onCheckedChange = { enabled ->
                                     DriveSyncManager.setAutoSyncEnabled(context, enabled)
                                 }

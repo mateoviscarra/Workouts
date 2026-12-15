@@ -73,6 +73,7 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -199,6 +200,7 @@ fun NutritionScreen(
     // Dialog & Sheet States
     var showQuickAddDialog by remember { mutableStateOf(false) }
     var showPastFoodSearch by remember { mutableStateOf(false) }
+    var missingServicePrompt by remember { mutableStateOf<String?>(null) }
     var entryToEdit by remember { mutableStateOf<FoodLogEntry?>(null) }
     var entryToDuplicate by remember { mutableStateOf<FoodLogEntry?>(null) }
     var initialSlotForAdd by remember { mutableStateOf(MealSlot.LUNCH) }
@@ -332,21 +334,20 @@ fun NutritionScreen(
                         supplements = supplements,
                         dayPillLogs = dayPillLogs,
                         currentDayWeight = currentDayWeight,
+                        isAiConfigured = apiKey.isNotBlank(),
                         onPreviousDay = { viewModel.previousDay() },
                         onNextDay = { viewModel.nextDay() },
                         onToday = { viewModel.goToToday() },
                         onScanClick = {
                             if (apiKey.isBlank()) {
-                                Toast.makeText(context, "Please set your Gemini API key in Settings first", Toast.LENGTH_LONG).show()
-                                onNavigateToSettings()
+                                missingServicePrompt = "AI Nutrition Scanner"
                             } else {
                                 viewModel.openScanSheet()
                             }
                         },
                         onMenuCoachClick = {
                             if (apiKey.isBlank()) {
-                                Toast.makeText(context, "Please set your Gemini API key in Settings first", Toast.LENGTH_LONG).show()
-                                onNavigateToSettings()
+                                missingServicePrompt = "What Should I Order?"
                             } else {
                                 viewModel.openMenuCoachSheet()
                             }
@@ -676,6 +677,32 @@ fun NutritionScreen(
             onChooseDateAndDuplicate = { entry ->
                 showPastFoodSearch = false
                 entryToDuplicate = entry
+            }
+        )
+    }
+
+    // --- UNCONNECTED GEMINI AI PROMPT ---
+    missingServicePrompt?.let { featureName ->
+        AlertDialog(
+            onDismissRequest = { missingServicePrompt = null },
+            title = { Text("Gemini AI Not Connected") },
+            text = {
+                Text("To use $featureName, add your Gemini API key in Settings → AI Vision Scanner.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        missingServicePrompt = null
+                        onNavigateToSettings()
+                    }
+                ) {
+                    Text("Go to Settings")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { missingServicePrompt = null }) {
+                    Text("Cancel")
+                }
             }
         )
     }
@@ -1357,6 +1384,7 @@ private fun DailyLogView(
     supplements: List<SupplementPill>,
     dayPillLogs: List<PillLogEntry>,
     currentDayWeight: WeightLogEntry?,
+    isAiConfigured: Boolean,
     onPreviousDay: () -> Unit,
     onNextDay: () -> Unit,
     onToday: () -> Unit,
@@ -1402,12 +1430,17 @@ private fun DailyLogView(
         )
 
         // --- 3 CLEAN ACTION BUTTONS (AI SCAN, MENU COACH & QUICK ADD) ---
+        val disabledTonalColors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilledTonalButton(
                 onClick = onScanClick,
+                colors = if (isAiConfigured) ButtonDefaults.filledTonalButtonColors() else disabledTonalColors,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
             ) {
@@ -1418,6 +1451,7 @@ private fun DailyLogView(
 
             FilledTonalButton(
                 onClick = onMenuCoachClick,
+                colors = if (isAiConfigured) ButtonDefaults.filledTonalButtonColors() else disabledTonalColors,
                 modifier = Modifier.weight(1.2f),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
             ) {

@@ -1,5 +1,7 @@
 package com.mateoviscarra.doitall.ui
 
+import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -190,12 +192,29 @@ fun UnifiedFinishWorkoutDialog(
                 HorizontalDivider()
 
                 // Google Calendar Sync option
+                val calendarTextTint = if (isCalendarConnected) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (isCalendarConnected) {
+                                syncToCalendar = !syncToCalendar
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Connect Google Calendar in Settings to log workouts to Calendar.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
                 ) {
                     Checkbox(
-                        checked = syncToCalendar,
+                        checked = syncToCalendar && isCalendarConnected,
                         onCheckedChange = { syncToCalendar = it },
                         enabled = isCalendarConnected
                     )
@@ -206,19 +225,24 @@ fun UnifiedFinishWorkoutDialog(
                                 imageVector = Icons.Default.CalendarMonth,
                                 contentDescription = null,
                                 modifier = Modifier.padding(end = 4.dp),
-                                tint = if (syncToCalendar) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = when {
+                                    !isCalendarConnected -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                    syncToCalendar -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                             Text(
                                 text = "Add event to Google Calendar",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = calendarTextTint
                             )
                         }
                         if (!isCalendarConnected) {
                             Text(
-                                text = "Not connected in Settings (saved to history only)",
+                                text = "Not connected — connect Google Calendar in Settings to enable",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                             )
                         }
                     }
