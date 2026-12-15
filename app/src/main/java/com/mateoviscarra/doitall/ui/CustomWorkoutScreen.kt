@@ -83,6 +83,8 @@ import com.mateoviscarra.doitall.data.formatExerciseWeight
 import com.mateoviscarra.doitall.data.persist.ExerciseLogState
 import com.mateoviscarra.doitall.data.persist.WeightUnit
 import com.mateoviscarra.doitall.data.persist.WorkoutStateStore
+import com.mateoviscarra.doitall.ui.theme.MonoNumberStyle
+import com.mateoviscarra.doitall.ui.theme.cadenceColors
 import com.mateoviscarra.doitall.viewmodel.CustomExercise
 import com.mateoviscarra.doitall.viewmodel.CustomWorkoutViewModel
 import com.mateoviscarra.doitall.viewmodel.HistoryViewModel
@@ -241,11 +243,12 @@ fun CustomWorkoutScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { editingExerciseIndex = index },
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = if (exercise.isDone) {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            MaterialTheme.cadenceColors.surfaceContainerLow
                         } else {
-                            MaterialTheme.colorScheme.surfaceVariant
+                            MaterialTheme.cadenceColors.surfaceContainer
                         }
                     )
                 ) {
@@ -271,7 +274,7 @@ fun CustomWorkoutScreen(
                                     },
                                     contentDescription = if (exercise.isDone) "Mark as not done" else "Mark as done",
                                     tint = if (exercise.isDone) {
-                                        MaterialTheme.colorScheme.primary
+                                        MaterialTheme.cadenceColors.success
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                                     }
@@ -304,7 +307,7 @@ fun CustomWorkoutScreen(
                                 Text(
                                     text = "${exercise.sets} sets × $repsLabel" +
                                         if (weightStr.isNotEmpty()) " @ $weightStr" else "",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.merge(MonoNumberStyle),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.alpha(if (exercise.isDone) 0.6f else 1f)
                                 )

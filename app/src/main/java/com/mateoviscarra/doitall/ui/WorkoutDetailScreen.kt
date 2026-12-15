@@ -53,6 +53,7 @@ import androidx.compose.foundation.lazy.items
 import com.mateoviscarra.doitall.data.Category
 import com.mateoviscarra.doitall.data.CategoryExercise
 import com.mateoviscarra.doitall.data.DayExercise
+import com.mateoviscarra.doitall.ui.theme.cadenceColors
 import com.mateoviscarra.doitall.viewmodel.WorkoutPlanViewModel
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.clickable
@@ -284,7 +285,7 @@ fun WorkoutDetailScreen(
                 title = {
                     Text(
                         text = workoutDay.day,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2
                     )
@@ -1440,7 +1441,7 @@ private fun VariationCard(
                             imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
                             contentDescription = if (isDone) "Mark as not done" else "Mark as done",
                             tint = if (isDone) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.cadenceColors.success
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                             }

@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.mateoviscarra.doitall.data.WorkoutDay
+import com.mateoviscarra.doitall.ui.theme.MonoNumberStyle
+import com.mateoviscarra.doitall.ui.theme.cadenceColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,8 +85,8 @@ fun WorkoutListScreen(
                 TopAppBar(
                     title = {
                         Text(
-                            text = "Workouts",
-                            style = MaterialTheme.typography.titleLarge,
+                            text = "Cadence",
+                            style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
                     },
@@ -249,9 +251,10 @@ private fun WorkoutListContent(
                     Card(
                         onClick = { onDaySelected(cardioIndex) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                            containerColor = MaterialTheme.cadenceColors.surfaceContainerHigh
                         )
                     ) {
                         Column(
@@ -547,18 +550,22 @@ private fun WorkoutButton(
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (isDragging) 8.dp else 1.dp
+            defaultElevation = if (isDragging) 8.dp else 0.dp
         ),
-        border = if (isDragging) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (isDragging) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        },
         colors = CardDefaults.cardColors(
             containerColor = if (isDragging) {
                 MaterialTheme.colorScheme.primaryContainer
             } else if (isAccent) {
                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
             } else {
-                MaterialTheme.colorScheme.surfaceVariant
+                MaterialTheme.cadenceColors.surfaceContainer
             }
         )
     ) {
@@ -605,7 +612,7 @@ private fun WorkoutButton(
             }
             Text(
                 text = countText,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.merge(MonoNumberStyle),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

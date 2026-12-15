@@ -60,8 +60,8 @@ fun WorkoutsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Workouts",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = "Cadence",
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                 },

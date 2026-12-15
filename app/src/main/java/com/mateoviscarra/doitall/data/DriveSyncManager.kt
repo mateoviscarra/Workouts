@@ -44,9 +44,9 @@ private const val KEY_LAST_SYNC_TIME = "last_sync_time_ms"
 private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
 private const val KEY_LAST_SYNC_ERROR = "last_sync_error"
 
-private const val FOLDER_NAME = "DoItAll Fitness"
-private const val DOC_FILE_NAME = "DoItAll — Live Coach Context & Data"
-private const val JSON_FILE_NAME = "workouts_backup_latest.json"
+private const val FOLDER_NAME = "Cadence Fitness"
+private const val DOC_FILE_NAME = "Cadence — Live Coach Context & Data"
+private const val JSON_FILE_NAME = "cadence_backup_latest.json"
 private const val GOOGLE_FOLDER_MIME = "application/vnd.google-apps.folder"
 private const val GOOGLE_DOC_MIME = "application/vnd.google-apps.document"
 private const val DEBOUNCE_DELAY_MS = 12_000L
@@ -323,7 +323,7 @@ object DriveSyncManager {
                 put("mimeType", targetDriveMimeType)
                 put("parents", JSONArray().put(folderId))
             }
-            val boundary = "DoItAllDriveBoundary${System.currentTimeMillis()}"
+            val boundary = "CadenceDriveBoundary${System.currentTimeMillis()}"
             val out = ByteArrayOutputStream()
             out.write("--$boundary\r\n".toByteArray(Charsets.UTF_8))
             out.write("Content-Type: application/json; charset=UTF-8\r\n\r\n".toByteArray(Charsets.UTF_8))

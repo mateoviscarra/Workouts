@@ -108,6 +108,7 @@ import com.mateoviscarra.doitall.data.UserProfile
 import com.mateoviscarra.doitall.data.WorkoutPlan
 import com.mateoviscarra.doitall.ui.theme.ThemeMode
 import com.mateoviscarra.doitall.ui.theme.ThemePreferenceStore
+import com.mateoviscarra.doitall.ui.theme.cadenceColors
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -347,7 +348,13 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(activeSection.title, fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Text(
+                        text = activeSection.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
                 navigationIcon = {
                     IconButton(
                         onClick = {
@@ -933,7 +940,7 @@ fun SettingsScreen(
                     SettingsInfoBanner(
                         icon = Icons.Outlined.CloudUpload,
                         title = "NotebookLM & Google Drive Sync",
-                        description = "Keeps \"DoItAll — Live Coach Context & Data\" (Google Doc) and \"workouts_backup_latest.json\" updated in-place inside your Google Drive folder \"DoItAll Fitness\".",
+                        description = "Keeps \"Cadence — Live Coach Context & Data\" (Google Doc) and \"cadence_backup_latest.json\" updated in-place inside your Google Drive folder \"Cadence Fitness\".",
                         howToConnect = "1. Tap \"Connect Google Drive\" below and grant Drive access.\n2. Tap \"Sync to Google Drive Now\" to create the folder & files.\n3. In NotebookLM, add the Google Doc once as a source — future syncs update it in place."
                     )
 
@@ -1240,13 +1247,13 @@ fun SettingsScreen(
                 SettingsSection.ABOUT -> {
                     SettingsInfoBanner(
                         icon = Icons.Outlined.Info,
-                        title = "About DoItAll",
+                        title = "About Cadence",
                         description = "Local-first workout, cardio, nutrition, and supplement tracker built for fast daily logging and optional Google Calendar, Drive, and Gemini AI integrations."
                     )
 
                     SettingsSectionCard {
                         Text(
-                            text = "DoItAll Workout & Nutrition Tracker v1.2",
+                            text = "Cadence v1.2",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1362,7 +1369,7 @@ private fun SettingsCategoryGroup(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                containerColor = MaterialTheme.cadenceColors.surfaceContainer
             )
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1390,7 +1397,7 @@ private fun SettingsMenuRow(
             modifier = Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1500,7 +1507,7 @@ private fun SettingsSectionCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.cadenceColors.surfaceContainer
         )
     ) {
         Column(

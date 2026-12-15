@@ -87,6 +87,8 @@ import com.mateoviscarra.doitall.data.PillLogEntry
 import com.mateoviscarra.doitall.data.SupplementPill
 import com.mateoviscarra.doitall.data.TimeFormatPreference
 import com.mateoviscarra.doitall.network.GeminiVisionClient
+import com.mateoviscarra.doitall.ui.theme.MonoNumberStyle
+import com.mateoviscarra.doitall.ui.theme.cadenceColors
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.DayOfWeek
@@ -136,7 +138,8 @@ fun PillsDailyLogCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.cadenceColors.surfaceContainer)
     ) {
         Column(
             modifier = Modifier
@@ -169,7 +172,7 @@ fun PillsDailyLogCard(
                         }
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.merge(MonoNumberStyle),
                             color = if (missedCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -201,8 +204,8 @@ fun PillsDailyLogCard(
 
                     Surface(
                         onClick = { onPillClick(pill) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.cadenceColors.surfaceContainerLowest,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -219,7 +222,7 @@ fun PillsDailyLogCard(
                                     imageVector = if (isTaken) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
                                     contentDescription = if (isTaken) "Mark not taken" else "Mark taken",
                                     tint = when {
-                                        isTaken -> MaterialTheme.colorScheme.primary
+                                        isTaken -> MaterialTheme.cadenceColors.success
                                         isMissed -> MaterialTheme.colorScheme.error
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                     }
@@ -288,8 +291,8 @@ fun PillsDailyLogCard(
                                     } else {
                                         "Taken"
                                     },
-                                    MaterialTheme.colorScheme.primaryContainer,
-                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                    MaterialTheme.cadenceColors.successContainer,
+                                    MaterialTheme.cadenceColors.onSuccessContainer
                                 )
                                 isMissed -> Triple(
                                     "Missed",

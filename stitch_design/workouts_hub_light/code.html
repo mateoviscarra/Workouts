@@ -1,0 +1,415 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DoItAll — Workouts Hub</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#10B981',
+        'on-success': '#052E16',
+        'success-container': '#064E3B',
+        'on-success-container': '#A7F3D0',
+        'warning': '#F59E0B',
+        'on-warning': '#1C1917',
+        'macro-protein': '#F87171',
+        'macro-carbs': '#38BDF8',
+        'macro-fat': '#FBBF24',
+        'light-primary': '#4F378A',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#6750A4',
+        'light-on-primary-container': '#E0D2FF',
+        'light-secondary': '#63597C',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E1D4FD',
+        'light-on-secondary-container': '#645A7D',
+        'light-tertiary': '#765B00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#C9A74D',
+        'light-on-tertiary-container': '#503D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF7FF',
+        'light-on-background': '#1D1B20',
+        'light-surface': '#FDF7FF',
+        'light-surface-dim': '#DED8E0',
+        'light-surface-bright': '#FDF7FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8F2FA',
+        'light-surface-container': '#F2ECF4',
+        'light-surface-container-high': '#ECE6EE',
+        'light-surface-container-highest': '#E6E0E9',
+        'light-on-surface': '#1D1B20',
+        'light-surface-variant': '#E7E0EE',
+        'light-on-surface-variant': '#494551',
+        'light-outline': '#7A7582',
+        'light-outline-variant': '#CBC4D2',
+        'light-inverse-surface': '#322F35',
+        'light-inverse-on-surface': '#F5EFF7',
+        'light-inverse-primary': '#CFBCFF',
+        'dark-primary': '#CFBCFF',
+        'dark-on-primary': '#381E72',
+        'dark-primary-container': '#6750A4',
+        'dark-on-primary-container': '#E0D2FF',
+        'dark-secondary': '#CDC0E9',
+        'dark-on-secondary': '#342B4B',
+        'dark-secondary-container': '#4D4465',
+        'dark-on-secondary-container': '#BFB2DA',
+        'dark-tertiary': '#E7C365',
+        'dark-on-tertiary': '#3E2E00',
+        'dark-tertiary-container': '#C9A74D',
+        'dark-on-tertiary-container': '#503D00',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141218',
+        'dark-on-background': '#E6E0E9',
+        'dark-surface': '#141218',
+        'dark-surface-dim': '#141218',
+        'dark-surface-bright': '#3B383E',
+        'dark-surface-container-lowest': '#0F0D13',
+        'dark-surface-container-low': '#1D1B20',
+        'dark-surface-container': '#211F24',
+        'dark-surface-container-high': '#2B292F',
+        'dark-surface-container-highest': '#36343A',
+        'dark-on-surface': '#E6E0E9',
+        'dark-surface-variant': '#494551',
+        'dark-on-surface-variant': '#CBC4D2',
+        'dark-outline': '#948E9C',
+        'dark-outline-variant': '#494551',
+        'dark-inverse-surface': '#E6E0E9',
+        'dark-inverse-on-surface': '#322F35',
+        'dark-inverse-primary': '#6750A4',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Radio Canada Big"', 'sans-serif'],
+        'body': ['"Radio Canada Big"', 'sans-serif'],
+        'label': ['"Radio Canada Big"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Radio+Canada+Big:wght@400;500;600;700&amp;family=Red+Hat+Mono:wght@400;500&amp;family=Wix+Madefor+Display:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto flex flex-col bg-light-surface dark:bg-dark-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top App Bar -->
+    <header class="sticky top-0 z-20 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+      <div class="flex items-center justify-between px-page-margin pt-gutter-lg pb-gutter-sm">
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Workouts</h1>
+        <!-- COMPONENT: button-icon -->
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Open settings" class="inline-flex items-center justify-center w-[48px] h-[48px] rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">settings</span>
+        </button>
+      </div>
+
+      <!-- Sub-Tabs -->
+      <!-- COMPONENT: tabs-with-icon -->
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+        <div role="tablist" aria-label="Workouts sections" class="grid grid-cols-3">
+          <button role="tab" id="tab-split" aria-selected="true" aria-controls="panel-split" tabindex="0" onclick="switchWorkoutTab(&#39;split&#39;)" class="min-h-[48px] px-gutter-xs border-b-2 border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary flex items-center justify-center gap-gutter-xs transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">fitness_center</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Split</span>
+          </button>
+          <button role="tab" id="tab-exercises" aria-selected="false" aria-controls="panel-exercises" tabindex="-1" onclick="switchWorkoutTab(&#39;exercises&#39;)" class="min-h-[48px] px-gutter-xs border-b-2 border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center gap-gutter-xs transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">format_list_bulleted</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Exercises</span>
+          </button>
+          <button role="tab" id="tab-history" aria-selected="false" aria-controls="panel-history" tabindex="-1" onclick="switchWorkoutTab(&#39;history&#39;)" class="min-h-[48px] px-gutter-xs border-b-2 border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center gap-gutter-xs transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">history</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">History &amp; PRs</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-section pb-24">
+
+      <!-- Panel: Split -->
+      <div role="tabpanel" id="panel-split" aria-labelledby="tab-split" tabindex="0" class="flex flex-col gap-section">
+
+        <!-- Custom Workout Entry -->
+        <section aria-label="Ad-hoc workout" class="flex items-center gap-gutter-md">
+          <!-- COMPONENT: button-with-icon -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="flex-1 inline-flex items-center justify-center gap-gutter-sm min-h-[48px] px-gutter-lg rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container hover:opacity-90 active:scale-[0.98] transition-opacity duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bolt</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Start Custom Workout</span>
+          </button>
+        </section>
+
+        <!-- Main Split Grid -->
+        <section aria-labelledby="heading-main-split" class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col">
+              <h2 id="heading-main-split" data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">Main Split</h2>
+              <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">6-day rotation · Hold to reorder</p>
+            </div>
+            <!-- COMPONENT: button-compact-primary -->
+            <button data-component-id="button-compact-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-md rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">New Routine</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-gutter-md items-stretch">
+            <!-- Day 1: Push (Highlighted as Next Up) -->
+            <!-- COMPONENT: card-interactive -->
+            <a href="#routine-1-push" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="h-full flex flex-col justify-between rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest p-gutter-lg border border-light-primary/60 dark:border-dark-primary/60 transition-colors duration-state-change ease-state-change">
+              <header class="flex items-start justify-between gap-gutter-xs mb-gutter-sm">
+                <div class="flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary dark:text-dark-primary uppercase tracking-wider">Next Up</span>
+                  <h3 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface">1 - Push</h3>
+                </div>
+                <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">arrow_forward</span>
+              </header>
+              <div class="flex flex-col gap-gutter-xs">
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Chest · Shoulders · Tri</p>
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">6 exercises</p>
+              </div>
+            </a>
+
+            <!-- Day 2: Pull -->
+            <a href="#routine-2-pull" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="h-full flex flex-col justify-between rounded-xl bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high p-gutter-lg border border-light-outline-variant/40 dark:border-dark-outline-variant/40 transition-colors duration-state-change ease-state-change">
+              <header class="flex items-start justify-between gap-gutter-xs mb-gutter-sm">
+                <h3 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface">2 - Pull</h3>
+                <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">edit</span>
+              </header>
+              <div class="flex flex-col gap-gutter-xs">
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Back · Rear Delt · Bi</p>
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">7 exercises</p>
+              </div>
+            </a>
+
+            <!-- Day 3: Recovery -->
+            <a href="#routine-3-recovery" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="h-full flex flex-col justify-between rounded-xl bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high p-gutter-lg border border-light-outline-variant/40 dark:border-dark-outline-variant/40 transition-colors duration-state-change ease-state-change">
+              <header class="flex items-start justify-between gap-gutter-xs mb-gutter-sm">
+                <h3 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface">3 - Recovery</h3>
+                <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">edit</span>
+              </header>
+              <div class="flex flex-col gap-gutter-xs">
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Abs · Zone 2 Cardio</p>
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">2 exercises + Cardio</p>
+              </div>
+            </a>
+
+            <!-- Day 4: Upper -->
+            <a href="#routine-4-upper" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="h-full flex flex-col justify-between rounded-xl bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high p-gutter-lg border border-light-outline-variant/40 dark:border-dark-outline-variant/40 transition-colors duration-state-change ease-state-change">
+              <header class="flex items-start justify-between gap-gutter-xs mb-gutter-sm">
+                <h3 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface">4 - Upper</h3>
+                <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">edit</span>
+              </header>
+              <div class="flex flex-col gap-gutter-xs">
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Chest · Back · Arms</p>
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">7 exercises</p>
+              </div>
+            </a>
+
+            <!-- Day 5: Legs -->
+            <a href="#routine-5-legs" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="h-full flex flex-col justify-between rounded-xl bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high p-gutter-lg border border-light-outline-variant/40 dark:border-dark-outline-variant/40 transition-colors duration-state-change ease-state-change">
+              <header class="flex items-start justify-between gap-gutter-xs mb-gutter-sm">
+                <h3 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface">5 - Legs</h3>
+                <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">edit</span>
+              </header>
+              <div class="flex flex-col gap-gutter-xs">
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Quads · Hams · Calves</p>
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">5 exercises</p>
+              </div>
+            </a>
+
+            <!-- Day 6: Recovery -->
+            <a href="#routine-6-recovery" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="h-full flex flex-col justify-between rounded-xl bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high p-gutter-lg border border-light-outline-variant/40 dark:border-dark-outline-variant/40 transition-colors duration-state-change ease-state-change">
+              <header class="flex items-start justify-between gap-gutter-xs mb-gutter-sm">
+                <h3 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface">6 - Recovery</h3>
+                <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">edit</span>
+              </header>
+              <div class="flex flex-col gap-gutter-xs">
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Abs · Mobility · Cardio</p>
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">2 exercises + Cardio</p>
+              </div>
+            </a>
+          </div>
+        </section>
+
+        <!-- Cardio Quick-Launch Card -->
+        <section aria-labelledby="heading-cardio" class="flex flex-col gap-gutter-md">
+          <!-- COMPONENT: card-elevated -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container p-gutter-lg border border-light-outline-variant/40 dark:border-dark-outline-variant/40 flex flex-col gap-gutter-lg">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-md">
+                <div class="w-[40px] h-[40px] rounded-xl bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[22px]" aria-hidden="true">directions_run</span>
+                </div>
+                <div class="flex flex-col">
+                  <h2 id="heading-cardio" data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">Cardio</h2>
+                  <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Pick an activity to log</p>
+                </div>
+              </div>
+              <button type="button" aria-label="Edit cardio presets" class="inline-flex items-center justify-center w-[40px] h-[40px] rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">tune</span>
+              </button>
+            </header>
+
+            <div class="flex flex-wrap gap-gutter-sm" id="cardio-chips">
+              <button data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" onclick="selectCardio(this, &#39;Incline walking&#39;)" class="cardio-chip inline-flex items-center justify-center min-h-[40px] px-gutter-lg rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container border border-light-primary/40 dark:border-dark-primary/40 transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Incline walking</span>
+              </button>
+              <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" aria-pressed="false" type="button" onclick="selectCardio(this, &#39;Stair master&#39;)" class="cardio-chip inline-flex items-center justify-center min-h-[40px] px-gutter-lg rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Stair master</span>
+              </button>
+              <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" aria-pressed="false" type="button" onclick="selectCardio(this, &#39;Running&#39;)" class="cardio-chip inline-flex items-center justify-center min-h-[40px] px-gutter-lg rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Running</span>
+              </button>
+              <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" aria-pressed="false" type="button" onclick="selectCardio(this, &#39;Cycling&#39;)" class="cardio-chip inline-flex items-center justify-center min-h-[40px] px-gutter-lg rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Cycling</span>
+              </button>
+              <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" aria-pressed="false" type="button" onclick="selectCardio(this, &#39;Walking&#39;)" class="cardio-chip inline-flex items-center justify-center min-h-[40px] px-gutter-lg rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Walking</span>
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant/30 dark:border-dark-outline-variant/30">
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Last: 30 min · 3.5 km/h · 15%</span>
+              <button type="button" class="inline-flex items-center justify-center min-h-[40px] px-gutter-lg rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
+                <span id="cardio-cta-label" data-design-text-token="label-md" class="font-label text-label-md">Log Incline walking</span>
+              </button>
+            </div>
+          </article>
+        </section>
+
+      </div>
+
+      <!-- Panel: Exercises (Hidden by default) -->
+      <div role="tabpanel" id="panel-exercises" aria-labelledby="tab-exercises" tabindex="-1" hidden class="flex flex-col gap-gutter-md">
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">98 exercises across Chest, Back, Legs, Shoulders, and Arms.</p>
+      </div>
+
+      <!-- Panel: History & PRs (Hidden by default) -->
+      <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" tabindex="-1" hidden class="flex flex-col gap-gutter-md">
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Recent completed sessions and personal records.</p>
+      </div>
+
+    </main>
+
+    <!-- Bottom Navigation Bar (Shared Shell) -->
+    <nav aria-label="Primary navigation" class="sticky bottom-0 z-20 bg-light-surface-container-low dark:bg-dark-surface-container-low border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 px-gutter-lg py-gutter-sm">
+      <div class="grid grid-cols-2 gap-gutter-sm">
+        <a href="#workouts" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs min-h-[56px] rounded-2xl text-light-on-surface dark:text-dark-on-surface">
+          <span class="inline-flex items-center justify-center px-gutter-xl py-gutter-xs rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">fitness_center</span>
+          </span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Workouts</span>
+        </a>
+        <a href="#nutrition" class="flex flex-col items-center justify-center gap-gutter-xs min-h-[56px] rounded-2xl text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="inline-flex items-center justify-center px-gutter-xl py-gutter-xs rounded-full">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">restaurant</span>
+          </span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Nutrition</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+
+  <script>
+    function switchWorkoutTab(tabName) {
+      const tabs = ['split', 'exercises', 'history'];
+      tabs.forEach((t) => {
+        const btn = document.getElementById('tab-' + t);
+        const panel = document.getElementById('panel-' + t);
+        const isActive = t === tabName;
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        btn.setAttribute('tabindex', isActive ? '0' : '-1');
+        btn.classList.toggle('border-light-primary', isActive);
+        btn.classList.toggle('dark:border-dark-primary', isActive);
+        btn.classList.toggle('text-light-primary', isActive);
+        btn.classList.toggle('dark:text-dark-primary', isActive);
+        btn.classList.toggle('border-transparent', !isActive);
+        btn.classList.toggle('text-light-on-surface-variant', !isActive);
+        btn.classList.toggle('dark:text-dark-on-surface-variant', !isActive);
+        if (isActive) {
+          panel.removeAttribute('hidden');
+        } else {
+          panel.setAttribute('hidden', '');
+        }
+      });
+    }
+
+    function selectCardio(el, name) {
+      document.querySelectorAll('.cardio-chip').forEach((chip) => {
+        chip.setAttribute('aria-pressed', 'false');
+        chip.className = 'cardio-chip inline-flex items-center justify-center min-h-[40px] px-gutter-lg rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change';
+      });
+      el.setAttribute('aria-pressed', 'true');
+      el.className = 'cardio-chip inline-flex items-center justify-center min-h-[40px] px-gutter-lg rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container border border-light-primary/40 dark:border-dark-primary/40 transition-colors duration-state-change ease-state-change';
+      document.getElementById('cardio-cta-label').textContent = 'Log ' + name;
+    }
+  </script>
+
+
+</body></html>

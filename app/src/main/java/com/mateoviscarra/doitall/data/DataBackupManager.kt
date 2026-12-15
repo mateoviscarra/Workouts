@@ -129,9 +129,9 @@ class DataBackupManager(private val context: Context) {
         val backupFilename = defaultJsonFilename()
 
         val sb = StringBuilder()
-        sb.appendLine("# DoItAll — Athlete Profile, Training Context & JSON Import Specification")
+        sb.appendLine("# Cadence — Athlete Profile, Training Context & JSON Import Specification")
         sb.appendLine()
-        sb.appendLine("This bundle was exported on **${LocalDate.now()}** from the user's **DoItAll Workout & Nutrition Tracker** Android app.")
+        sb.appendLine("This bundle was exported on **${LocalDate.now()}** from the user's **Cadence** Android app.")
         sb.appendLine("It contains two files:")
         sb.appendLine("1. **`$backupFilename`**: Full backup JSON with workout routines, exercise catalog, training logs, personal records, nutrition logs, staple meals, weight logs, and user profile.")
         sb.appendLine("2. **`AI_README_AND_SCHEMA.md`** *(this document)*: User context, app mechanics, and strict schema rules so you can analyze performance accurately and generate new `.json` plans that import cleanly back into the app.")
@@ -165,7 +165,7 @@ class DataBackupManager(private val context: Context) {
         }
         sb.appendLine()
 
-        sb.appendLine("## 2. How the DoItAll App Works (Domain Model)")
+        sb.appendLine("## 2. How Cadence Works (Domain Model)")
         sb.appendLine()
         sb.appendLine("- **Exercise Catalog (`workoutPlan.categories`)**: Exercises are organized into categories (`\"push\"`, `\"pull\"`, `\"legs\"`, `\"accessory\"`, `\"cardio\"`, plus any user-created categories). Every routine day references exercises strictly by `id` from this catalog.")
         sb.appendLine("- **Routine Days & Carousels (`workoutPlan.days`)**: Each day has a `day` title, `muscleGroups[]`, `notes[]`, and an ordered `exercises[]` list. Every entry in `day.exercises[]` is a **carousel slot** with a primary `exerciseId` (index 0, shown by default) and optional swipeable `alternatives[]` in case equipment is occupied.")
@@ -304,10 +304,10 @@ class DataBackupManager(private val context: Context) {
         val syncedAt = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US))
 
         val sb = StringBuilder()
-        sb.appendLine("# DoItAll — Live Coach Context & Data")
+        sb.appendLine("# Cadence — Live Coach Context & Data")
         sb.appendLine()
-        sb.appendLine("Last synced from DoItAll Android App: $syncedAt")
-        sb.appendLine("Use this document as the authoritative source of truth for the athlete's current stats, active workout split, training weights, workout history, body weight trend, nutrition intake, and strict DoItAll JSON schema.")
+        sb.appendLine("Last synced from Cadence Android App: $syncedAt")
+        sb.appendLine("Use this document as the authoritative source of truth for the athlete's current stats, active workout split, training weights, workout history, body weight trend, nutrition intake, and strict Cadence JSON schema.")
         sb.appendLine()
 
         // Section 1: Profile & Targets

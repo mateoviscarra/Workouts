@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -149,6 +150,9 @@ import com.mateoviscarra.doitall.data.WeightLogEntry
 import com.mateoviscarra.doitall.data.persist.WeightUnit
 import com.mateoviscarra.doitall.network.FoodScanResult
 import com.mateoviscarra.doitall.network.GeminiVisionClient
+import com.mateoviscarra.doitall.ui.theme.MonoNumberBoldStyle
+import com.mateoviscarra.doitall.ui.theme.MonoNumberStyle
+import com.mateoviscarra.doitall.ui.theme.cadenceColors
 import com.mateoviscarra.doitall.viewmodel.NutritionViewModel
 import kotlinx.coroutines.launch
 import java.io.File
@@ -244,7 +248,13 @@ fun NutritionScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Nutrition", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        text = "Nutrition",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 actions = {
                     IconButton(onClick = onNavigateToSettings) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
@@ -1448,7 +1458,9 @@ private fun UnifiedDailySummaryCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.cadenceColors.surfaceContainer)
     ) {
         Column(
             modifier = Modifier
@@ -1470,21 +1482,19 @@ private fun UnifiedDailySummaryCard(
                     )
                     Text(
                         text = "${totals.totalCalories}",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.headlineLarge.merge(MonoNumberBoldStyle)
                     )
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "$calRemaining kcal remaining",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleSmall.merge(MonoNumberBoldStyle),
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = "Goal: ${goals.calorieTarget} kcal",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.merge(MonoNumberStyle),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1508,7 +1518,7 @@ private fun UnifiedDailySummaryCard(
                     current = totals.totalProtein,
                     target = goals.proteinTargetGrams,
                     unit = "g",
-                    color = Color(0xFFEF5350),
+                    color = MaterialTheme.cadenceColors.macroProtein,
                     modifier = Modifier.weight(1f)
                 )
                 MacroColumnItem(
@@ -1516,7 +1526,7 @@ private fun UnifiedDailySummaryCard(
                     current = totals.totalCarbs,
                     target = goals.carbsTargetGrams,
                     unit = "g",
-                    color = Color(0xFF42A5F5),
+                    color = MaterialTheme.cadenceColors.macroCarbs,
                     modifier = Modifier.weight(1f)
                 )
                 MacroColumnItem(
@@ -1524,7 +1534,7 @@ private fun UnifiedDailySummaryCard(
                     current = totals.totalFat,
                     target = goals.fatTargetGrams,
                     unit = "g",
-                    color = Color(0xFFFFA726),
+                    color = MaterialTheme.cadenceColors.macroFat,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1532,8 +1542,8 @@ private fun UnifiedDailySummaryCard(
             // Daily Weight Pill Row
             Surface(
                 onClick = onWeightClick,
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.cadenceColors.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1707,7 +1717,8 @@ private fun StapleManagementCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.cadenceColors.surfaceContainer)
     ) {
         Column(
             modifier = Modifier
@@ -2633,7 +2644,8 @@ private fun DateNavigationStrip(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.cadenceColors.surfaceContainer)
     ) {
         Row(
             modifier = Modifier
@@ -2692,8 +2704,8 @@ private fun MacroColumnItem(
 
     Column(
         modifier = modifier
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
-            .padding(8.dp),
+            .background(MaterialTheme.cadenceColors.surfaceContainerLowest, RoundedCornerShape(12.dp))
+            .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
@@ -2704,12 +2716,11 @@ private fun MacroColumnItem(
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = "${current.toInt()}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.titleMedium.merge(MonoNumberBoldStyle)
             )
             Text(
                 text = "/${target.toInt()}$unit",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.merge(MonoNumberStyle),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 1.dp)
             )
@@ -2744,7 +2755,8 @@ private fun MealSlotCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.cadenceColors.surfaceContainer)
     ) {
         Column(
             modifier = Modifier
@@ -2767,7 +2779,7 @@ private fun MealSlotCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "• $totalCals kcal | ${totalProt}g P",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.merge(MonoNumberStyle),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -2817,12 +2829,12 @@ private fun FoodEntryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = { showMoveMenu = true }
             )
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.cadenceColors.surfaceContainerLowest)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -2869,7 +2881,7 @@ private fun FoodEntryRow(
 
             Text(
                 text = "${entry.totalCalories} kcal • ${entry.totalProtein.toInt()}g P • ${entry.totalCarbs.toInt()}g C • ${entry.totalFat.toInt()}g F",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.merge(MonoNumberStyle),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 

@@ -227,7 +227,7 @@ class CalendarManager(private val context: Context) {
             request.headers.setAuthorization("Bearer $authToken")
         }
         return Calendar.Builder(transport, jsonFactory, credential)
-            .setApplicationName("Workouts")
+            .setApplicationName("Cadence")
             .build()
     }
 
@@ -301,7 +301,7 @@ class CalendarManager(private val context: Context) {
 
             val event = Event()
                 .setSummary(title)
-                .setDescription(description ?: "Workout scheduled from Workouts")
+                .setDescription(description ?: "Workout scheduled from Cadence")
 
             event.start = EventDateTime()
                 .setDateTime(com.google.api.client.util.DateTime(startDateTime.atZone(zoneId).toInstant().toString()))
