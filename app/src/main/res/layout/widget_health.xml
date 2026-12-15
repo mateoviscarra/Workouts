@@ -160,15 +160,13 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Pills List -->
-    <ListView
-        android:id="@+id/widget_pills_list"
+    <!-- Pills List (atomic LinearLayout for instant, consistent updates) -->
+    <LinearLayout
+        android:id="@+id/widget_pills_container"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:divider="@android:color/transparent"
-        android:dividerHeight="6dp"
-        android:scrollbars="none" />
+        android:orientation="vertical" />
 
     <TextView
         android:id="@+id/widget_pills_empty"
