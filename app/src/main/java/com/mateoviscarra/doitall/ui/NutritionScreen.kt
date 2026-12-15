@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -130,6 +131,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -178,6 +180,7 @@ fun NutritionScreen(
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val dayTotals by viewModel.currentDayTotals.collectAsStateWithLifecycle()
     val dayLogs by viewModel.currentDayLogs.collectAsStateWithLifecycle()
+    val allFoodLogs by viewModel.allFoodLogs.collectAsStateWithLifecycle()
     val savedMeals by viewModel.savedMeals.collectAsStateWithLifecycle()
     val allWeightLogs by viewModel.allWeightLogs.collectAsStateWithLifecycle()
     val supplements by viewModel.supplements.collectAsStateWithLifecycle()
@@ -193,6 +196,7 @@ fun NutritionScreen(
 
     // Dialog & Sheet States
     var showQuickAddDialog by remember { mutableStateOf(false) }
+    var showPastFoodSearch by remember { mutableStateOf(false) }
     var entryToEdit by remember { mutableStateOf<FoodLogEntry?>(null) }
     var entryToDuplicate by remember { mutableStateOf<FoodLogEntry?>(null) }
     var initialSlotForAdd by remember { mutableStateOf(MealSlot.LUNCH) }
@@ -256,6 +260,9 @@ fun NutritionScreen(
                     )
                 },
                 actions = {
+                    IconButton(onClick = { showPastFoodSearch = true }) {
+                        Icon(Icons.Default.Search, contentDescription = "Search Past Foods")
+                    }
                     IconButton(onClick = onNavigateToSettings) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings")
                     }
@@ -345,6 +352,9 @@ fun NutritionScreen(
                         onQuickAddClick = {
                             initialSlotForAdd = MealSlot.LUNCH
                             showQuickAddDialog = true
+                        },
+                        onSearchPastFoodsClick = {
+                            showPastFoodSearch = true
                         },
                         onManageStaplesClick = {
                             staplesSubTab = 0
@@ -645,6 +655,25 @@ fun NutritionScreen(
                 val todayIso = LocalDate.now().toString()
                 val dateLabel = if (targetDateIso == todayIso) "Today" else targetDateIso
                 Toast.makeText(context, "Copied ${sourceEntry.name} to $dateLabel (${targetSlot.displayName})", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    // --- PAST FOODS SEARCH SHEET ---
+    if (showPastFoodSearch) {
+        PastFoodSearchSheet(
+            allFoodLogs = allFoodLogs,
+            targetDateIso = selectedDateIso,
+            onDismiss = { showPastFoodSearch = false },
+            onQuickDuplicate = { entry ->
+                viewModel.duplicateEntry(entry, selectedDateIso, entry.mealSlot)
+                val todayIso = LocalDate.now().toString()
+                val dateLabel = if (selectedDateIso == todayIso) "Today" else selectedDateIso
+                Toast.makeText(context, "Added ${entry.name} to $dateLabel (${entry.mealSlot.displayName})", Toast.LENGTH_SHORT).show()
+            },
+            onChooseDateAndDuplicate = { entry ->
+                showPastFoodSearch = false
+                entryToDuplicate = entry
             }
         )
     }
@@ -1302,6 +1331,7 @@ private fun DailyLogView(
     onScanClick: () -> Unit,
     onMenuCoachClick: () -> Unit,
     onQuickAddClick: () -> Unit,
+    onSearchPastFoodsClick: () -> Unit,
     onManageStaplesClick: () -> Unit,
     onNewStapleClick: () -> Unit,
     onLogStaple: (SavedMeal) -> Unit,
@@ -1426,11 +1456,29 @@ private fun DailyLogView(
         )
 
         // --- TODAY'S LOG (BY MEAL SLOT) ---
-        Text(
-            text = "Today's Log",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Today's Log",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            TextButton(
+                onClick = onSearchPastFoodsClick,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Search Past", style = MaterialTheme.typography.labelMedium)
+            }
+        }
 
         MealSlot.entries.forEach { slot ->
             val entriesForSlot = dayLogs.filter { it.mealSlot == slot }
@@ -2263,20 +2311,21 @@ private fun WeightTrendChartCard(
                             Text(
                                 text = formatWeightDate(inspected.entry.dateIso),
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "${inspected.weight} ${inspected.entry.unit.name.lowercase()}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 inspected.movingAverage?.let { avg ->
                                     Text(
                                         text = " (7d: ${String.format(Locale.US, "%.1f", avg)})",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -2287,6 +2336,7 @@ private fun WeightTrendChartCard(
                                     Icon(
                                         Icons.Default.Close,
                                         contentDescription = "Clear",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
@@ -2878,7 +2928,7 @@ private fun FoodEntryRow(
                         Text(
                             text = "${entry.ingredients.size} ingr",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
                     }
@@ -3109,6 +3159,239 @@ private fun DuplicateMealDialog(
             }
         ) {
             DatePicker(state = datePickerState)
+        }
+    }
+}
+
+private data class PastFoodGroupKey(
+    val normalizedName: String,
+    val calories: Int,
+    val proteinInt: Int,
+    val carbsInt: Int,
+    val fatInt: Int
+)
+
+private data class PastFoodSearchItem(
+    val latestEntry: FoodLogEntry,
+    val occurrences: Int
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PastFoodSearchSheet(
+    allFoodLogs: List<FoodLogEntry>,
+    targetDateIso: String,
+    onDismiss: () -> Unit,
+    onQuickDuplicate: (FoodLogEntry) -> Unit,
+    onChooseDateAndDuplicate: (FoodLogEntry) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedSlotFilter by remember { mutableStateOf<MealSlot?>(null) }
+
+    val targetLabel = remember(targetDateIso) {
+        if (targetDateIso == LocalDate.now().toString()) "Today" else formatWeightDate(targetDateIso)
+    }
+
+    val filteredItems = remember(allFoodLogs, searchQuery, selectedSlotFilter) {
+        val q = searchQuery.trim()
+        allFoodLogs
+            .asSequence()
+            .filter { entry -> selectedSlotFilter == null || entry.mealSlot == selectedSlotFilter }
+            .filter { entry ->
+                q.isEmpty() ||
+                    entry.name.contains(q, ignoreCase = true) ||
+                    entry.note.contains(q, ignoreCase = true) ||
+                    entry.ingredients.any { it.name.contains(q, ignoreCase = true) }
+            }
+            .sortedWith(compareByDescending<FoodLogEntry> { it.dateIso }.thenByDescending { it.time })
+            .groupBy { entry ->
+                PastFoodGroupKey(
+                    normalizedName = entry.name.trim().lowercase(Locale.ROOT),
+                    calories = entry.totalCalories,
+                    proteinInt = entry.totalProtein.toInt(),
+                    carbsInt = entry.totalCarbs.toInt(),
+                    fatInt = entry.totalFat.toInt()
+                )
+            }
+            .values
+            .map { group -> PastFoodSearchItem(latestEntry = group.first(), occurrences = group.size) }
+            .toList()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Search Past Foods",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Tap a meal to choose date/slot, or + to add to $targetLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close")
+                }
+            }
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Search meals, notes, or ingredients...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                }
+            )
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = selectedSlotFilter == null,
+                        onClick = { selectedSlotFilter = null },
+                        label = { Text("All") }
+                    )
+                }
+                items(MealSlot.entries.toTypedArray()) { slot ->
+                    FilterChip(
+                        selected = selectedSlotFilter == slot,
+                        onClick = { selectedSlotFilter = if (selectedSlotFilter == slot) null else slot },
+                        label = { Text(slot.displayName) }
+                    )
+                }
+            }
+
+            if (filteredItems.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (allFoodLogs.isEmpty()) {
+                            "No logged meals yet."
+                        } else {
+                            "No past foods match \"${searchQuery.trim()}\""
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp)
+                ) {
+                    items(filteredItems, key = { it.latestEntry.id }) { item ->
+                        val entry = item.latestEntry
+                        Card(
+                            onClick = { onChooseDateAndDuplicate(entry) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.cadenceColors.surfaceContainer
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = entry.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (entry.ingredients.isNotEmpty()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = MaterialTheme.colorScheme.primaryContainer
+                                            ) {
+                                                Text(
+                                                    text = "${entry.ingredients.size} ingr",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Text(
+                                        text = "${entry.totalCalories} kcal • ${entry.totalProtein.toInt()}g P • ${entry.totalCarbs.toInt()}g C • ${entry.totalFat.toInt()}g F",
+                                        style = MaterialTheme.typography.bodySmall.merge(MonoNumberStyle),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+
+                                    val countSuffix = if (item.occurrences > 1) " • ${item.occurrences}×" else ""
+                                    Text(
+                                        text = "Last: ${formatWeightDate(entry.dateIso)} • ${entry.mealSlot.displayName}$countSuffix",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                                    )
+
+                                    if (entry.note.isNotBlank()) {
+                                        Text(
+                                            text = entry.note,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                IconButton(onClick = { onQuickDuplicate(entry) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Add ${entry.name} to $targetLabel",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -77,6 +77,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -101,6 +102,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -1378,7 +1380,11 @@ private fun VariationCard(
                         Text(
                             text = supersetLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary,
+                            color = if (isTemporary || isMainVariation) {
+                                LocalContentColor.current.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.tertiary
+                            },
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1386,7 +1392,7 @@ private fun VariationCard(
                         Text(
                             text = "TEMPORARY SUBSTITUTE",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary,
+                            color = LocalContentColor.current.copy(alpha = 0.85f),
                             fontWeight = FontWeight.Bold
                         )
                     } else if (!isMainVariation) {
@@ -1415,7 +1421,7 @@ private fun VariationCard(
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Change temporary substitute",
-                                tint = MaterialTheme.colorScheme.tertiary,
+                                tint = LocalContentColor.current,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1428,7 +1434,7 @@ private fun VariationCard(
                             Icon(
                                 imageVector = Icons.Default.Delete,
                                 contentDescription = "Remove temporary substitute",
-                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                                tint = Color(0xFF93000A),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1443,7 +1449,7 @@ private fun VariationCard(
                             tint = if (isDone) {
                                 MaterialTheme.cadenceColors.success
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                LocalContentColor.current.copy(alpha = 0.65f)
                             }
                         )
                     }
@@ -1454,7 +1460,11 @@ private fun VariationCard(
                 Text(
                     text = "Also used on: ${linkedOtherDayNames.joinToString()} — changes apply everywhere.",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.tertiary
+                    color = when {
+                        isMainVariation -> Color(0xFFFFE082)
+                        isTemporary -> LocalContentColor.current.copy(alpha = 0.85f)
+                        else -> MaterialTheme.colorScheme.tertiary
+                    }
                 )
             }
 
@@ -1474,7 +1484,7 @@ private fun VariationCard(
                         imageVector = Icons.Default.Timer,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = if (isMainVariation || isTemporary) LocalContentColor.current else MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = "${log.sets} sets × ${log.timeTarget.ifEmpty { "60s" }}",
@@ -1502,7 +1512,7 @@ private fun VariationCard(
                     Text(
                         text = "Straps",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (isMainVariation || isTemporary) LocalContentColor.current else MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -1756,7 +1766,11 @@ private fun TemporaryExercisePickerSheet(
                                         Text(
                                             text = subText,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
                                         )
                                     }
                                 }
@@ -1765,7 +1779,7 @@ private fun TemporaryExercisePickerSheet(
                                     Icon(
                                         imageVector = Icons.Default.CheckCircle,
                                         contentDescription = "Selected",
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
                             }
