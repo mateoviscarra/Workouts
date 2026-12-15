@@ -48,6 +48,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -158,6 +159,7 @@ import com.mateoviscarra.doitall.ui.theme.cadenceColors
 import com.mateoviscarra.doitall.viewmodel.NutritionViewModel
 import kotlinx.coroutines.launch
 import java.io.File
+import java.text.Normalizer
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -860,6 +862,12 @@ fun NutritionScreen(
                     maxLines = 5
                 )
 
+                AnalysisModeSelector(
+                    deepAnalysis = aiScanState.deepAnalysis,
+                    onSelect = { viewModel.setScanDeepAnalysis(it) },
+                    deepSubtitle = "Stronger model + detailed breakdown"
+                )
+
                 Button(
                     onClick = { viewModel.runAiAnalysis() },
                     enabled = aiScanState.selectedUris.isNotEmpty() || aiScanState.userNote.isNotBlank(),
@@ -897,7 +905,13 @@ fun NutritionScreen(
                     modifier = Modifier.padding(vertical = 8.dp)
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(36.dp))
-                    Text("Gemini is analyzing food & estimating calories and macros...")
+                    Text(
+                        if (aiScanState.deepAnalysis) {
+                            "Deep Analysis is carefully breaking down portions & macros (may take ~10–25s)..."
+                        } else {
+                            "Gemini is analyzing food & estimating calories and macros..."
+                        }
+                    )
                 }
             }
         )
@@ -907,6 +921,12 @@ fun NutritionScreen(
     aiScanState.scannedResult?.let { result ->
         ScanResultReviewDialog(
             result = result,
+            isDeepAnalysis = aiScanState.deepAnalysis,
+            isRefining = aiScanState.isRefining,
+            followUpHistory = aiScanState.followUpHistory,
+            canEscalateOrRefine = aiScanState.lastAnalyzedUris.isNotEmpty() || aiScanState.lastAnalyzedNote.isNotBlank(),
+            onEscalateToDeep = { viewModel.escalateScanToDeepAnalysis() },
+            onSendFollowUp = { msg -> viewModel.sendScanFollowUp(msg) },
             onDismiss = { viewModel.dismissScannedResult() },
             onConfirm = { name, cals, prot, carbs, fat, slot, note, portionMult, saveAsStaple ->
                 viewModel.addManualEntry(
@@ -1112,6 +1132,12 @@ fun NutritionScreen(
                     maxLines = 4
                 )
 
+                AnalysisModeSelector(
+                    deepAnalysis = menuCoachState.deepAnalysis,
+                    onSelect = { viewModel.setMenuDeepAnalysis(it) },
+                    deepSubtitle = "Stronger model for nuanced menus"
+                )
+
                 Button(
                     onClick = { viewModel.runMenuAdviceAnalysis() },
                     enabled = menuCoachState.selectedUris.isNotEmpty() || menuCoachState.userText.isNotBlank(),
@@ -1149,7 +1175,13 @@ fun NutritionScreen(
                     modifier = Modifier.padding(vertical = 8.dp)
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(36.dp))
-                    Text("Gemini is reviewing dishes against your goals and today's remaining targets...")
+                    Text(
+                        if (menuCoachState.deepAnalysis) {
+                            "Deep Analysis is comparing menu dishes against your goals & remaining macros..."
+                        } else {
+                            "Gemini is reviewing dishes against your goals and today's remaining targets..."
+                        }
+                    )
                 }
             }
         )
@@ -3176,6 +3208,13 @@ private data class PastFoodSearchItem(
     val occurrences: Int
 )
 
+private val COMBINING_DIACRITICS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
+
+private fun String.normalizeForSearch(): String {
+    val decomposed = Normalizer.normalize(this, Normalizer.Form.NFD)
+    return COMBINING_DIACRITICS_REGEX.replace(decomposed, "").lowercase(Locale.ROOT)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PastFoodSearchSheet(
@@ -3193,20 +3232,20 @@ private fun PastFoodSearchSheet(
     }
 
     val filteredItems = remember(allFoodLogs, searchQuery, selectedSlotFilter) {
-        val q = searchQuery.trim()
+        val normalizedQuery = searchQuery.trim().normalizeForSearch()
         allFoodLogs
             .asSequence()
             .filter { entry -> selectedSlotFilter == null || entry.mealSlot == selectedSlotFilter }
             .filter { entry ->
-                q.isEmpty() ||
-                    entry.name.contains(q, ignoreCase = true) ||
-                    entry.note.contains(q, ignoreCase = true) ||
-                    entry.ingredients.any { it.name.contains(q, ignoreCase = true) }
+                normalizedQuery.isEmpty() ||
+                    entry.name.normalizeForSearch().contains(normalizedQuery) ||
+                    entry.note.normalizeForSearch().contains(normalizedQuery) ||
+                    entry.ingredients.any { it.name.normalizeForSearch().contains(normalizedQuery) }
             }
             .sortedWith(compareByDescending<FoodLogEntry> { it.dateIso }.thenByDescending { it.time })
             .groupBy { entry ->
                 PastFoodGroupKey(
-                    normalizedName = entry.name.trim().lowercase(Locale.ROOT),
+                    normalizedName = entry.name.trim().normalizeForSearch(),
                     calories = entry.totalCalories,
                     proteinInt = entry.totalProtein.toInt(),
                     carbsInt = entry.totalCarbs.toInt(),
@@ -4071,24 +4110,72 @@ private fun StapleEditorDialog(
 }
 
 // -------------------------------------------------------------------------
+// ANALYSIS MODE SELECTOR (FAST VS DEEP ANALYSIS)
+// -------------------------------------------------------------------------
+@Composable
+private fun AnalysisModeSelector(
+    deepAnalysis: Boolean,
+    onSelect: (Boolean) -> Unit,
+    deepSubtitle: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FilterChip(
+            selected = !deepAnalysis,
+            onClick = { onSelect(false) },
+            leadingIcon = if (!deepAnalysis) {
+                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            } else null,
+            label = { Text("Fast", style = MaterialTheme.typography.labelMedium) }
+        )
+        FilterChip(
+            selected = deepAnalysis,
+            onClick = { onSelect(true) },
+            leadingIcon = if (deepAnalysis) {
+                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            } else null,
+            label = { Text("Deep Analysis", style = MaterialTheme.typography.labelMedium) }
+        )
+        Text(
+            text = if (deepAnalysis) deepSubtitle else "Quick estimate",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+// -------------------------------------------------------------------------
 // SCAN RESULT REVIEW DIALOG
 // -------------------------------------------------------------------------
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScanResultReviewDialog(
     result: FoodScanResult,
+    isDeepAnalysis: Boolean,
+    isRefining: Boolean,
+    followUpHistory: List<Pair<String, String>>,
+    canEscalateOrRefine: Boolean,
+    onEscalateToDeep: () -> Unit,
+    onSendFollowUp: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (name: String, calories: Int, prot: Float, carbs: Float, fat: Float, slot: MealSlot, note: String, portionMultiplier: Float, saveAsStaple: Boolean) -> Unit
 ) {
     var multiplier by remember { mutableFloatStateOf(1.0f) }
-    var name by remember(result.mealName) { mutableStateOf(result.mealName) }
-    var servingDesc by remember(result.servingDescription) { mutableStateOf(result.servingDescription) }
-    var baseCalories by remember(result.calories) { mutableIntStateOf(result.calories) }
-    var baseProtein by remember(result.proteinGrams) { mutableFloatStateOf(result.proteinGrams) }
-    var baseCarbs by remember(result.carbsGrams) { mutableFloatStateOf(result.carbsGrams) }
-    var baseFat by remember(result.fatGrams) { mutableFloatStateOf(result.fatGrams) }
+    var name by remember(result) { mutableStateOf(result.mealName) }
+    var servingDesc by remember(result) { mutableStateOf(result.servingDescription) }
+    var baseCalories by remember(result) { mutableIntStateOf(result.calories) }
+    var baseProtein by remember(result) { mutableFloatStateOf(result.proteinGrams) }
+    var baseCarbs by remember(result) { mutableFloatStateOf(result.carbsGrams) }
+    var baseFat by remember(result) { mutableFloatStateOf(result.fatGrams) }
     var selectedSlot by remember { mutableStateOf(MealSlot.LUNCH) }
     var saveAsStaple by remember { mutableStateOf(false) }
+    var followUpInput by remember { mutableStateOf("") }
 
     val currentCals = (baseCalories * multiplier).toInt()
     val currentProt = baseProtein * multiplier
@@ -4096,12 +4183,33 @@ private fun ScanResultReviewDialog(
     val currentFat = baseFat * multiplier
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isRefining) onDismiss() },
         title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Gemini AI Estimate")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Gemini AI Estimate", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isDeepAnalysis) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.cadenceColors.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = if (isDeepAnalysis) "Deep" else "Fast",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isDeepAnalysis) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
         },
         text = {
@@ -4168,8 +4276,107 @@ private fun ScanResultReviewDialog(
                     Text(
                         text = "Note: ${result.notes}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                     )
+                }
+
+                if (!isDeepAnalysis && canEscalateOrRefine) {
+                    OutlinedButton(
+                        onClick = onEscalateToDeep,
+                        enabled = !isRefining,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Re-run with Deep Analysis")
+                    }
+                }
+
+                // One-time AI Breakdown (not saved to log)
+                if (result.detailedReasoning.isNotBlank() || followUpHistory.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.cadenceColors.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "AI Breakdown (review only — not saved)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (result.detailedReasoning.isNotBlank()) {
+                                SelectionContainer {
+                                    Text(
+                                        text = result.detailedReasoning,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            if (followUpHistory.isNotEmpty()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                Text(
+                                    text = "Conversation History",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                followUpHistory.forEach { (userQ, _) ->
+                                    Text(
+                                        text = "You: $userQ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Multi-turn follow-up box
+                if (canEscalateOrRefine) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = followUpInput,
+                            onValueChange = { followUpInput = it },
+                            enabled = !isRefining,
+                            label = { Text("Refine with AI") },
+                            placeholder = { Text("e.g. no rice underneath, half portion...") },
+                            modifier = Modifier.weight(1f),
+                            maxLines = 3
+                        )
+                        IconButton(
+                            onClick = {
+                                val msg = followUpInput.trim()
+                                if (msg.isNotEmpty()) {
+                                    followUpInput = ""
+                                    onSendFollowUp(msg)
+                                }
+                            },
+                            enabled = !isRefining && followUpInput.isNotBlank()
+                        ) {
+                            if (isRefining) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = "Send follow-up",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Text("Meal Slot", style = MaterialTheme.typography.labelMedium)
@@ -4201,6 +4408,7 @@ private fun ScanResultReviewDialog(
         },
         confirmButton = {
             Button(
+                enabled = !isRefining,
                 onClick = {
                     onConfirm(
                         name.trim().ifBlank { "Estimated Meal" },
@@ -4219,7 +4427,10 @@ private fun ScanResultReviewDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                enabled = !isRefining,
+                onClick = onDismiss
+            ) {
                 Text("Cancel")
             }
         }

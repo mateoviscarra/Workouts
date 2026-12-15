@@ -19,6 +19,11 @@ import javax.net.ssl.HttpsURLConnection
 
 private const val TAG = "GeminiVisionClient"
 
+data class FoodScanTurn(
+    val role: String, // "user" or "model"
+    val text: String
+)
+
 data class FoodScanSubItem(
     val name: String,
     val portion: String,
@@ -36,7 +41,10 @@ data class FoodScanResult(
     val fatGrams: Float,
     val servingDescription: String,
     val items: List<FoodScanSubItem> = emptyList(),
-    val notes: String = ""
+    val notes: String = "",
+    val detailedReasoning: String = "",
+    val rawJson: String = "",
+    val modelUsed: String = ""
 )
 
 data class SupplementScanResult(
@@ -52,18 +60,56 @@ data class SupplementScanResult(
 
 class GeminiVisionClient(private val context: Context) {
 
+    private val fastModels = listOf(
+        "gemini-flash-lite-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-flash-latest"
+    )
+
+    private val deepModels = listOf(
+        "gemini-2.5-pro",
+        "gemini-pro-latest",
+        "gemini-2.5-flash",
+        "gemini-flash-latest"
+    )
+
+    private fun extractResponseText(parts: JSONArray): String {
+        val nonThought = buildString {
+            for (i in 0 until parts.length()) {
+                val part = parts.optJSONObject(i) ?: continue
+                if (!part.optBoolean("thought", false)) {
+                    val txt = part.optString("text", "")
+                    if (txt.isNotEmpty()) append(txt)
+                }
+            }
+        }.trim()
+        if (nonThought.isNotBlank()) return nonThought
+
+        for (i in parts.length() - 1 downTo 0) {
+            val txt = parts.optJSONObject(i)?.optString("text", "")?.trim().orEmpty()
+            if (txt.isNotBlank()) return txt
+        }
+        return ""
+    }
+
     suspend fun analyzeFoodImage(
         imageUri: Uri,
         apiKey: String,
         systemPrompt: String,
         userNote: String = "",
-        handScaleInstruction: String = ""
+        handScaleInstruction: String = "",
+        deepAnalysis: Boolean = false,
+        conversationHistory: List<FoodScanTurn> = emptyList()
     ): Result<FoodScanResult> = analyzeFoodImages(
         imageUris = listOf(imageUri),
         apiKey = apiKey,
         systemPrompt = systemPrompt,
         userNote = userNote,
-        handScaleInstruction = handScaleInstruction
+        handScaleInstruction = handScaleInstruction,
+        deepAnalysis = deepAnalysis,
+        conversationHistory = conversationHistory
     )
 
     suspend fun analyzeFoodImages(
@@ -71,7 +117,9 @@ class GeminiVisionClient(private val context: Context) {
         apiKey: String,
         systemPrompt: String,
         userNote: String = "",
-        handScaleInstruction: String = ""
+        handScaleInstruction: String = "",
+        deepAnalysis: Boolean = false,
+        conversationHistory: List<FoodScanTurn> = emptyList()
     ): Result<FoodScanResult> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
@@ -94,20 +142,22 @@ class GeminiVisionClient(private val context: Context) {
                 return@withContext Result.failure(IllegalArgumentException("Failed to decode the selected image(s)."))
             }
 
-            // List of active models in order of speed and preference (flash-lite models provide sub-2s responses)
-            val models = listOf(
-                "gemini-flash-lite-latest",
-                "gemini-3.5-flash-lite",
-                "gemini-3.1-flash-lite",
-                "gemini-3.6-flash",
-                "gemini-flash-latest"
-            )
+            val models = if (deepAnalysis) deepModels else fastModels
             var lastError: Exception? = null
 
             for (model in models) {
                 try {
-                    Log.d(TAG, "Attempting food analysis (${base64Images.size} images) with model: $model")
-                    val result = callGeminiGenerate(model, apiKey, systemPrompt, base64Images, userNote, handScaleInstruction)
+                    Log.d(TAG, "Attempting food analysis (${base64Images.size} images, deep=$deepAnalysis, turns=${conversationHistory.size}) with model: $model")
+                    val result = callGeminiGenerate(
+                        model = model,
+                        apiKey = apiKey,
+                        systemPrompt = systemPrompt,
+                        base64Jpegs = base64Images,
+                        userNote = userNote,
+                        handScaleInstruction = handScaleInstruction,
+                        deepAnalysis = deepAnalysis,
+                        conversationHistory = conversationHistory
+                    )
                     return@withContext Result.success(result)
                 } catch (e: Exception) {
                     val msg = e.message.orEmpty()
@@ -143,7 +193,9 @@ class GeminiVisionClient(private val context: Context) {
         systemPrompt: String,
         base64Jpegs: List<String>,
         userNote: String,
-        handScaleInstruction: String = ""
+        handScaleInstruction: String = "",
+        deepAnalysis: Boolean = false,
+        conversationHistory: List<FoodScanTurn> = emptyList()
     ): FoodScanResult {
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val url = URL(endpoint)
@@ -151,7 +203,7 @@ class GeminiVisionClient(private val context: Context) {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
             connectTimeout = 15000
-            readTimeout = 25000
+            readTimeout = if (deepAnalysis) 60000 else 25000
             doInput = true
             doOutput = true
         }
@@ -168,15 +220,24 @@ class GeminiVisionClient(private val context: Context) {
             requestJson.put("system_instruction", sysObj)
         }
 
+        val reasoningRule = if (deepAnalysis) {
+            "\n5. In 'detailedReasoning', write a clear, component-by-component breakdown explaining estimated weights/volumes, cooking oils/sauces, any hand-scale reference comparisons if visible, and macro assumptions so the user can review your math."
+        } else ""
+        val reasoningSchemaLine = if (deepAnalysis) {
+            """,
+                      "detailedReasoning": "Component-by-component portion estimates, cooking oils/sauces, hand-scale references, and macro math""""
+        } else ""
+
         // Contents
         val promptText = if (base64Jpegs.isNotEmpty()) {
             buildString {
                 append("Analyze the provided image(s) (which may include a food dish, a nutrition facts label, and/or a serving size reference). Combine information across all provided images to estimate total calories, protein (g), carbs (g), and fat (g) for the meal consumed as a single whole for quick logging.")
                 append("\nIMPORTANT RULES:")
-                append("\n1. Do NOT break down the meal into individual ingredients or sub-items. Estimate ONLY the overall total calories and macronutrients for the entire meal combined.")
+                append("\n1. Do NOT break down the meal into individual ingredients or sub-items in the returned totals. Estimate ONLY the overall total calories and macronutrients for the entire meal combined.")
                 append("\n2. If both a nutrition label and a portion/serving photo (or user note) are provided, use the nutrition label values scaled to the actual serving size shown or described.")
                 append("\n3. Keep 'mealName' short, simple, and clean (1 to 3 words maximum, e.g. 'Ceviche', 'Silpancho', 'Oatmeal', 'Steak & Rice', 'Protein Bar'). Do NOT create long compound or overly descriptive names (e.g. use 'Ceviche' instead of 'Ceviche Boliviano de Trucha con Camote').")
                 append("\n4. If user context notes extra sides or ingredients (e.g. 'camote', 'extra cheese'), factor their calories and macros into the overall totals, and mention them in 'servingDescription' (e.g. '1 plato con camote') or 'notes', but keep 'mealName' concise.")
+                append(reasoningRule)
                 if (handScaleInstruction.isNotBlank()) {
                     append("\n\n").append(handScaleInstruction.trim())
                 }
@@ -192,7 +253,7 @@ class GeminiVisionClient(private val context: Context) {
                       "proteinGrams": 0.0,
                       "carbsGrams": 0.0,
                       "fatGrams": 0.0,
-                      "notes": "Short explanation or context"
+                      "notes": "Short explanation or context"$reasoningSchemaLine
                     }
                 """.trimIndent())
             }
@@ -201,9 +262,12 @@ class GeminiVisionClient(private val context: Context) {
                 append("Estimate total calories, protein (g), carbs (g), and fat (g) for the meal described below as a single whole for quick logging.")
                 append("\nMeal description: ").append(userNote)
                 append("\nIMPORTANT RULES:")
-                append("\n1. Do NOT break down the meal into individual ingredients or sub-items. Estimate ONLY the overall total calories and macronutrients for the entire meal combined.")
+                append("\n1. Do NOT break down the meal into individual ingredients or sub-items in the returned totals. Estimate ONLY the overall total calories and macronutrients for the entire meal combined.")
                 append("\n2. Keep 'mealName' short, simple, and clean (1 to 3 words maximum, e.g. 'Ceviche', 'Silpancho', 'Oatmeal', 'Steak & Rice', 'Protein Bar'). Do NOT create long compound or overly descriptive names.")
                 append("\n3. In 'servingDescription', describe the estimated portion (e.g. '1 plate (~400g)', '2 units').")
+                if (deepAnalysis) {
+                    append("\n4. In 'detailedReasoning', explain the assumed portion weights, ingredients, oils/sauces, and calorie/macro calculations clearly.")
+                }
                 append("\nReturn strictly JSON with this schema:")
                 append("""
                     {
@@ -213,7 +277,7 @@ class GeminiVisionClient(private val context: Context) {
                       "proteinGrams": 0.0,
                       "carbsGrams": 0.0,
                       "fatGrams": 0.0,
-                      "notes": "Short explanation or context"
+                      "notes": "Short explanation or context"$reasoningSchemaLine
                     }
                 """.trimIndent())
             }
@@ -234,16 +298,34 @@ class GeminiVisionClient(private val context: Context) {
         }
 
         val contents = JSONArray().apply {
-            put(JSONObject().put("parts", contentParts))
+            put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("parts", contentParts)
+            )
+            conversationHistory.forEach { turn ->
+                put(
+                    JSONObject()
+                        .put("role", turn.role)
+                        .put(
+                            "parts",
+                            JSONArray().put(JSONObject().put("text", turn.text))
+                        )
+                )
+            }
         }
         requestJson.put("contents", contents)
 
         // Generation config for JSON
         val genConfig = JSONObject().apply {
             put("response_mime_type", "application/json")
-            put("maxOutputTokens", 512)
-            if (!model.contains("lite")) {
-                put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+            if (deepAnalysis) {
+                put("maxOutputTokens", 4096)
+            } else {
+                put("maxOutputTokens", 512)
+                if (!model.contains("lite")) {
+                    put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+                }
             }
         }
         requestJson.put("generationConfig", genConfig)
@@ -269,10 +351,10 @@ class GeminiVisionClient(private val context: Context) {
         }
 
         val responseBody = conn.inputStream.bufferedReader().use { it.readText() }
-        return parseGeminiResponse(responseBody)
+        return parseGeminiResponse(responseBody, model)
     }
 
-    private fun parseGeminiResponse(jsonText: String): FoodScanResult {
+    private fun parseGeminiResponse(jsonText: String, modelUsed: String): FoodScanResult {
         val root = JSONObject(jsonText)
         val candidates = root.optJSONArray("candidates")
             ?: throw IllegalStateException("Gemini returned no candidates.")
@@ -285,7 +367,7 @@ class GeminiVisionClient(private val context: Context) {
             ?: throw IllegalStateException("No parts in content.")
         if (parts.length() == 0) throw IllegalStateException("Empty parts in content.")
 
-        val rawText = parts.getJSONObject(0).optString("text", "")
+        val rawText = extractResponseText(parts)
         if (rawText.isBlank()) throw IllegalStateException("Empty text in Gemini response.")
 
         // Clean any accidental markdown wrap
@@ -348,6 +430,10 @@ class GeminiVisionClient(private val context: Context) {
             parsed.optString("note", "")
         }
 
+        val detailedReasoning = parsed.optString("detailedReasoning", "").ifBlank {
+            parsed.optString("reasoning", "")
+        }.trim()
+
         return FoodScanResult(
             mealName = mealName,
             calories = calories,
@@ -356,7 +442,10 @@ class GeminiVisionClient(private val context: Context) {
             fatGrams = fat,
             servingDescription = servingDescription,
             items = emptyList(),
-            notes = notes
+            notes = notes,
+            detailedReasoning = detailedReasoning,
+            rawJson = cleanedJson,
+            modelUsed = modelUsed
         )
     }
 
@@ -367,7 +456,8 @@ class GeminiVisionClient(private val context: Context) {
         goals: NutritionGoals,
         remainingCalories: Int?,
         remainingProtein: Float?,
-        apiKey: String
+        apiKey: String,
+        deepAnalysis: Boolean = false
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
@@ -390,18 +480,12 @@ class GeminiVisionClient(private val context: Context) {
                 return@withContext Result.failure(IllegalArgumentException("Failed to decode the menu photo(s)."))
             }
 
-            val models = listOf(
-                "gemini-flash-lite-latest",
-                "gemini-3.5-flash-lite",
-                "gemini-3.1-flash-lite",
-                "gemini-3.6-flash",
-                "gemini-flash-latest"
-            )
+            val models = if (deepAnalysis) deepModels else fastModels
             var lastError: Exception? = null
 
             for (model in models) {
                 try {
-                    Log.d(TAG, "Attempting menu advice with model: $model (${base64Images.size} images)")
+                    Log.d(TAG, "Attempting menu advice with model: $model (${base64Images.size} images, deep=$deepAnalysis)")
                     val result = callGeminiMenuAdvice(
                         model = model,
                         apiKey = apiKey,
@@ -410,7 +494,8 @@ class GeminiVisionClient(private val context: Context) {
                         remainingCalories = remainingCalories,
                         remainingProtein = remainingProtein,
                         base64Jpegs = base64Images,
-                        menuText = menuText
+                        menuText = menuText,
+                        deepAnalysis = deepAnalysis
                     )
                     return@withContext Result.success(result)
                 } catch (e: Exception) {
@@ -447,7 +532,8 @@ class GeminiVisionClient(private val context: Context) {
         remainingCalories: Int?,
         remainingProtein: Float?,
         base64Jpegs: List<String>,
-        menuText: String
+        menuText: String,
+        deepAnalysis: Boolean = false
     ): String {
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val url = URL(endpoint)
@@ -455,7 +541,7 @@ class GeminiVisionClient(private val context: Context) {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
             connectTimeout = 15000
-            readTimeout = 25000
+            readTimeout = if (deepAnalysis) 60000 else 25000
             doInput = true
             doOutput = true
         }
@@ -526,9 +612,13 @@ class GeminiVisionClient(private val context: Context) {
         requestJson.put("contents", contents)
 
         val genConfig = JSONObject().apply {
-            put("maxOutputTokens", 1024)
-            if (!model.contains("lite")) {
-                put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+            if (deepAnalysis) {
+                put("maxOutputTokens", 4096)
+            } else {
+                put("maxOutputTokens", 1024)
+                if (!model.contains("lite")) {
+                    put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+                }
             }
         }
         requestJson.put("generationConfig", genConfig)
@@ -563,7 +653,7 @@ class GeminiVisionClient(private val context: Context) {
         val parts = content.optJSONArray("parts")
             ?: throw IllegalStateException("No parts in content.")
         if (parts.length() == 0) throw IllegalStateException("Empty parts in content.")
-        return parts.getJSONObject(0).optString("text", "").trim()
+        return extractResponseText(parts)
     }
 
     suspend fun analyzeSupplementLabel(

@@ -17,6 +17,7 @@ import com.mateoviscarra.doitall.data.SupplementPill
 import com.mateoviscarra.doitall.data.WeightLogEntry
 import com.mateoviscarra.doitall.data.persist.WeightUnit
 import com.mateoviscarra.doitall.network.FoodScanResult
+import com.mateoviscarra.doitall.network.FoodScanTurn
 import com.mateoviscarra.doitall.network.GeminiVisionClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,16 +37,24 @@ data class AiScanUiState(
     val selectedUris: List<Uri> = emptyList(),
     val userNote: String = "",
     val useHandScale: Boolean = true,
+    val deepAnalysis: Boolean = false,
     val isAnalyzing: Boolean = false,
+    val isRefining: Boolean = false,
     val scannedResult: FoodScanResult? = null,
     val errorMessage: String? = null,
-    val cameraTempUri: Uri? = null
+    val cameraTempUri: Uri? = null,
+    val lastAnalyzedUris: List<Uri> = emptyList(),
+    val lastAnalyzedNote: String = "",
+    val lastHandScaleInstruction: String = "",
+    val conversationTurns: List<FoodScanTurn> = emptyList(),
+    val followUpHistory: List<Pair<String, String>> = emptyList()
 )
 
 data class MenuCoachUiState(
     val showSheet: Boolean = false,
     val selectedUris: List<Uri> = emptyList(),
     val userText: String = "",
+    val deepAnalysis: Boolean = false,
     val isAnalyzing: Boolean = false,
     val adviceResult: String? = null,
     val errorMessage: String? = null,
@@ -387,13 +396,27 @@ class NutritionViewModel @JvmOverloads constructor(
         _aiScanState.update { it.copy(useHandScale = !it.useHandScale) }
     }
 
+    fun setScanDeepAnalysis(enabled: Boolean) {
+        _aiScanState.update { it.copy(deepAnalysis = enabled) }
+    }
+
     fun dismissScannedResult() {
-        _aiScanState.update { it.copy(scannedResult = null) }
+        _aiScanState.update {
+            it.copy(
+                scannedResult = null,
+                isRefining = false,
+                lastAnalyzedUris = emptyList(),
+                lastAnalyzedNote = "",
+                lastHandScaleInstruction = "",
+                conversationTurns = emptyList(),
+                followUpHistory = emptyList()
+            )
+        }
     }
 
     fun dismissScanError() {
         _aiScanState.update {
-            val shouldReopen = it.selectedUris.isNotEmpty() || it.userNote.isNotBlank()
+            val shouldReopen = it.scannedResult == null && (it.selectedUris.isNotEmpty() || it.userNote.isNotBlank())
             it.copy(errorMessage = null, showSheet = if (shouldReopen) true else it.showSheet)
         }
     }
@@ -409,27 +432,132 @@ class NutritionViewModel @JvmOverloads constructor(
         } else {
             ""
         }
+        val snapshotUris = state.selectedUris
+        val snapshotNote = state.userNote
+        val snapshotDeep = state.deepAnalysis
 
         viewModelScope.launch {
             val result = visionClient.analyzeFoodImages(
-                imageUris = state.selectedUris,
+                imageUris = snapshotUris,
                 apiKey = geminiApiKey.value,
                 systemPrompt = aiPrompt.value,
-                userNote = state.userNote,
-                handScaleInstruction = handInstruction
+                userNote = snapshotNote,
+                handScaleInstruction = handInstruction,
+                deepAnalysis = snapshotDeep
             )
             if (result.isSuccess) {
+                val scanResult = result.getOrNull()
+                val initialTurns = scanResult?.rawJson?.takeIf { it.isNotBlank() }?.let {
+                    listOf(FoodScanTurn(role = "model", text = it))
+                } ?: emptyList()
                 _aiScanState.update {
                     it.copy(
                         isAnalyzing = false,
-                        scannedResult = result.getOrNull(),
+                        isRefining = false,
+                        scannedResult = scanResult,
                         selectedUris = emptyList(),
-                        userNote = ""
+                        userNote = "",
+                        lastAnalyzedUris = snapshotUris,
+                        lastAnalyzedNote = snapshotNote,
+                        lastHandScaleInstruction = handInstruction,
+                        conversationTurns = initialTurns,
+                        followUpHistory = emptyList()
                     )
                 }
             } else {
                 val msg = result.exceptionOrNull()?.message ?: "Unknown error"
                 _aiScanState.update { it.copy(isAnalyzing = false, errorMessage = msg) }
+            }
+        }
+    }
+
+    fun escalateScanToDeepAnalysis() {
+        val state = _aiScanState.value
+        if (state.isAnalyzing || state.isRefining) return
+        if (state.lastAnalyzedUris.isEmpty() && state.lastAnalyzedNote.isBlank()) return
+
+        _aiScanState.update { it.copy(isRefining = true, errorMessage = null) }
+
+        viewModelScope.launch {
+            val result = visionClient.analyzeFoodImages(
+                imageUris = state.lastAnalyzedUris,
+                apiKey = geminiApiKey.value,
+                systemPrompt = aiPrompt.value,
+                userNote = state.lastAnalyzedNote,
+                handScaleInstruction = state.lastHandScaleInstruction,
+                deepAnalysis = true
+            )
+            if (result.isSuccess) {
+                val scanResult = result.getOrNull()
+                val resetTurns = scanResult?.rawJson?.takeIf { it.isNotBlank() }?.let {
+                    listOf(FoodScanTurn(role = "model", text = it))
+                } ?: emptyList()
+                _aiScanState.update {
+                    it.copy(
+                        deepAnalysis = true,
+                        isRefining = false,
+                        scannedResult = scanResult,
+                        conversationTurns = resetTurns,
+                        followUpHistory = emptyList()
+                    )
+                }
+            } else {
+                val msg = result.exceptionOrNull()?.message ?: "Unknown error"
+                _aiScanState.update { it.copy(isRefining = false, errorMessage = msg) }
+            }
+        }
+    }
+
+    fun sendScanFollowUp(userMessage: String) {
+        val trimmed = userMessage.trim()
+        val state = _aiScanState.value
+        if (trimmed.isEmpty() || state.isAnalyzing || state.isRefining) return
+        if (state.lastAnalyzedUris.isEmpty() && state.lastAnalyzedNote.isBlank()) return
+
+        val followUpPrompt = buildString {
+            append("The user provided a follow-up correction or question about your previous estimate:\n")
+            append("\"").append(trimmed).append("\"\n\n")
+            append("Please revise your estimate accordingly. Keep 'mealName' concise (1-3 words max), update calories, proteinGrams, carbsGrams, fatGrams, servingDescription, and notes, and explain what changed clearly in 'detailedReasoning'. ")
+            append("Return strictly JSON matching the same schema including 'detailedReasoning'.")
+        }
+        val updatedTurns = state.conversationTurns + FoodScanTurn(role = "user", text = followUpPrompt)
+
+        _aiScanState.update { it.copy(isRefining = true, errorMessage = null) }
+
+        viewModelScope.launch {
+            val result = visionClient.analyzeFoodImages(
+                imageUris = state.lastAnalyzedUris,
+                apiKey = geminiApiKey.value,
+                systemPrompt = aiPrompt.value,
+                userNote = state.lastAnalyzedNote,
+                handScaleInstruction = state.lastHandScaleInstruction,
+                deepAnalysis = true,
+                conversationHistory = updatedTurns
+            )
+            if (result.isSuccess) {
+                val newResult = result.getOrNull()
+                if (newResult != null) {
+                    val explanation = newResult.detailedReasoning.ifBlank { newResult.notes }
+                    val newTurns = if (newResult.rawJson.isNotBlank()) {
+                        updatedTurns + FoodScanTurn(role = "model", text = newResult.rawJson)
+                    } else {
+                        updatedTurns
+                    }
+                    _aiScanState.update {
+                        it.copy(
+                            deepAnalysis = true,
+                            isRefining = false,
+                            scannedResult = newResult,
+                            conversationTurns = newTurns,
+                            followUpHistory = it.followUpHistory + (trimmed to explanation)
+                        )
+                    }
+                } else {
+                    _aiScanState.update { it.copy(isRefining = false) }
+                }
+            } else {
+                val msg = result.exceptionOrNull()?.message ?: "Unknown error"
+                _aiScanState.update { it.copy(isRefining = false, errorMessage = msg) }
             }
         }
     }
@@ -482,6 +610,10 @@ class NutritionViewModel @JvmOverloads constructor(
         _menuCoachState.update { it.copy(userText = text) }
     }
 
+    fun setMenuDeepAnalysis(enabled: Boolean) {
+        _menuCoachState.update { it.copy(deepAnalysis = enabled) }
+    }
+
     fun dismissMenuAdviceResult() {
         _menuCoachState.update { it.copy(adviceResult = null) }
     }
@@ -509,7 +641,8 @@ class NutritionViewModel @JvmOverloads constructor(
                 goals = goals.value,
                 remainingCalories = remainingCal,
                 remainingProtein = remainingProt,
-                apiKey = geminiApiKey.value
+                apiKey = geminiApiKey.value,
+                deepAnalysis = state.deepAnalysis
             )
             if (result.isSuccess) {
                 _menuCoachState.update {
