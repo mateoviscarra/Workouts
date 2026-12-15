@@ -99,8 +99,18 @@ fun WorkoutApp(
                         savedRoute in listOf(ROUTE_CUSTOM, ROUTE_NUTRITION)
                     }
                     if (isValidDetail) {
-                        navController.navigate(savedRoute) {
-                            launchSingleTop = true
+                        if (savedRoute == ROUTE_NUTRITION) {
+                            navController.navigate(ROUTE_NUTRITION) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        } else {
+                            navController.navigate(savedRoute) {
+                                launchSingleTop = true
+                            }
                         }
                     }
                 }
@@ -148,7 +158,7 @@ fun WorkoutApp(
                                         saveState = true
                                     }
                                     launchSingleTop = true
-                                    restoreState = true
+                                    restoreState = false
                                 }
                             }
                         }
