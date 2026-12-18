@@ -9,12 +9,14 @@ import android.util.Log
 import com.mateoviscarra.doitall.data.NutritionGoals
 import com.mateoviscarra.doitall.data.UserProfile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.OutputStreamWriter
 import java.net.URL
+import java.net.UnknownHostException
 import javax.net.ssl.HttpsURLConnection
 
 private const val TAG = "GeminiVisionClient"
@@ -69,11 +71,67 @@ class GeminiVisionClient(private val context: Context) {
     )
 
     private val deepModels = listOf(
-        "gemini-2.5-pro",
-        "gemini-pro-latest",
-        "gemini-2.5-flash",
-        "gemini-flash-latest"
+        "gemini-3.8-flash",
+        "gemini-flash-latest",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-flash-lite-latest"
     )
+
+    private fun isRecoverableModelError(e: Exception): Boolean {
+        val msg = e.message.orEmpty()
+        return msg.contains("404") || msg.contains("503") ||
+            msg.contains("429") || msg.contains("UNAVAILABLE") ||
+            msg.contains("high demand", ignoreCase = true) ||
+            msg.contains("not found", ignoreCase = true) ||
+            msg.contains("no longer available", ignoreCase = true) ||
+            msg.contains("timeout", ignoreCase = true) ||
+            msg.contains("timed out", ignoreCase = true) ||
+            e is java.net.SocketTimeoutException ||
+            e is java.net.SocketException ||
+            e is java.io.InterruptedIOException
+    }
+
+    private suspend fun <T> executeWithModelFallback(
+        models: List<String>,
+        label: String,
+        call: (model: String) -> T
+    ): T {
+        var lastError: Exception? = null
+        var dnsRetried = false
+
+        for (model in models) {
+            while (true) {
+                try {
+                    Log.d(TAG, "Attempting $label with model: $model")
+                    return call(model)
+                } catch (e: UnknownHostException) {
+                    Log.w(TAG, "DNS lookup failed for $model: ${e.message}")
+                    if (!dnsRetried) {
+                        dnsRetried = true
+                        delay(1000)
+                        continue
+                    }
+                    throw RuntimeException(
+                        "Unable to reach Gemini (DNS/network error). Check your internet or VPN connection and try again.",
+                        e
+                    )
+                } catch (e: Exception) {
+                    val msg = e.message.orEmpty()
+                    Log.w(TAG, "Model $model $label attempt failed: $msg")
+                    lastError = e
+                    if (!isRecoverableModelError(e)) {
+                        throw e
+                    }
+                    if (msg.contains("503") || msg.contains("UNAVAILABLE") || msg.contains("high demand", ignoreCase = true)) {
+                        delay(500)
+                    }
+                    break
+                }
+            }
+        }
+        throw lastError ?: RuntimeException("Could not complete $label with Gemini.")
+    }
 
     private fun extractResponseText(parts: JSONArray): String {
         val nonThought = buildString {
@@ -143,44 +201,22 @@ class GeminiVisionClient(private val context: Context) {
             }
 
             val models = if (deepAnalysis) deepModels else fastModels
-            var lastError: Exception? = null
-
-            for (model in models) {
-                try {
-                    Log.d(TAG, "Attempting food analysis (${base64Images.size} images, deep=$deepAnalysis, turns=${conversationHistory.size}) with model: $model")
-                    val result = callGeminiGenerate(
-                        model = model,
-                        apiKey = apiKey,
-                        systemPrompt = systemPrompt,
-                        base64Jpegs = base64Images,
-                        userNote = userNote,
-                        handScaleInstruction = handScaleInstruction,
-                        deepAnalysis = deepAnalysis,
-                        conversationHistory = conversationHistory
-                    )
-                    return@withContext Result.success(result)
-                } catch (e: Exception) {
-                    val msg = e.message.orEmpty()
-                    Log.w(TAG, "Model $model attempt failed: $msg")
-                    lastError = e
-                    // If it's a model-not-found (404), temporarily unavailable (503), rate-limit (429), or timeout, try next model
-                    val isRecoverable = msg.contains("404") || msg.contains("503") ||
-                            msg.contains("429") || msg.contains("UNAVAILABLE") ||
-                            msg.contains("not found", ignoreCase = true) ||
-                            msg.contains("no longer available", ignoreCase = true) ||
-                            msg.contains("timeout", ignoreCase = true) ||
-                            msg.contains("timed out", ignoreCase = true) ||
-                            e is java.net.SocketTimeoutException ||
-                            e is java.net.SocketException ||
-                            e is java.io.InterruptedIOException
-                    if (!isRecoverable) {
-                        // Bad request (e.g. invalid API key or malformed request), don't loop through all models
-                        throw e
-                    }
-                }
+            val result = executeWithModelFallback(
+                models = models,
+                label = "food analysis (${base64Images.size} images, deep=$deepAnalysis, turns=${conversationHistory.size})"
+            ) { model ->
+                callGeminiGenerate(
+                    model = model,
+                    apiKey = apiKey,
+                    systemPrompt = systemPrompt,
+                    base64Jpegs = base64Images,
+                    userNote = userNote,
+                    handScaleInstruction = handScaleInstruction,
+                    deepAnalysis = deepAnalysis,
+                    conversationHistory = conversationHistory
+                )
             }
-
-            Result.failure(lastError ?: RuntimeException("Could not analyze image(s) with Gemini."))
+            Result.success(result)
         } catch (e: Exception) {
             Log.e(TAG, "Error analyzing food image(s)", e)
             Result.failure(e)
@@ -481,43 +517,23 @@ class GeminiVisionClient(private val context: Context) {
             }
 
             val models = if (deepAnalysis) deepModels else fastModels
-            var lastError: Exception? = null
-
-            for (model in models) {
-                try {
-                    Log.d(TAG, "Attempting menu advice with model: $model (${base64Images.size} images, deep=$deepAnalysis)")
-                    val result = callGeminiMenuAdvice(
-                        model = model,
-                        apiKey = apiKey,
-                        userProfile = userProfile,
-                        goals = goals,
-                        remainingCalories = remainingCalories,
-                        remainingProtein = remainingProtein,
-                        base64Jpegs = base64Images,
-                        menuText = menuText,
-                        deepAnalysis = deepAnalysis
-                    )
-                    return@withContext Result.success(result)
-                } catch (e: Exception) {
-                    val msg = e.message.orEmpty()
-                    Log.w(TAG, "Model $model menu advice attempt failed: $msg")
-                    lastError = e
-                    val isRecoverable = msg.contains("404") || msg.contains("503") ||
-                            msg.contains("429") || msg.contains("UNAVAILABLE") ||
-                            msg.contains("not found", ignoreCase = true) ||
-                            msg.contains("no longer available", ignoreCase = true) ||
-                            msg.contains("timeout", ignoreCase = true) ||
-                            msg.contains("timed out", ignoreCase = true) ||
-                            e is java.net.SocketTimeoutException ||
-                            e is java.net.SocketException ||
-                            e is java.io.InterruptedIOException
-                    if (!isRecoverable) {
-                        throw e
-                    }
-                }
+            val result = executeWithModelFallback(
+                models = models,
+                label = "menu advice (${base64Images.size} images, deep=$deepAnalysis)"
+            ) { model ->
+                callGeminiMenuAdvice(
+                    model = model,
+                    apiKey = apiKey,
+                    userProfile = userProfile,
+                    goals = goals,
+                    remainingCalories = remainingCalories,
+                    remainingProtein = remainingProtein,
+                    base64Jpegs = base64Images,
+                    menuText = menuText,
+                    deepAnalysis = deepAnalysis
+                )
             }
-
-            Result.failure(lastError ?: RuntimeException("Could not get menu recommendation from Gemini."))
+            Result.success(result)
         } catch (e: Exception) {
             Log.e(TAG, "Error getting menu recommendation", e)
             Result.failure(e)
