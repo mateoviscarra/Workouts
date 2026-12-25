@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "DoItAll"
+rootProject.name = "Cadence"
 include(":app")

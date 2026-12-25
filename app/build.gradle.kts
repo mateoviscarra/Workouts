@@ -4,10 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.mateoviscarra.doitall"
+    namespace = "com.mateoviscarra.cadence"
     compileSdk = 34
 
     defaultConfig {
+        // Kept unchanged so existing user saves & Google Calendar OAuth stay intact
         applicationId = "com.mateoviscarra.doitall"
         minSdk = 26
         targetSdk = 34

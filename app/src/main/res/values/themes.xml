@@ -1,11 +1,11 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.DoItAll" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.Cadence" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="android:statusBarColor">#EEEEEE</item>
         <item name="android:navigationBarColor">@android:color/black</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
     </style>
 
-    <style name="Theme.DoItAll.TransparentDialog" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.Cadence.TransparentDialog" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowContentOverlay">@null</item>
