@@ -336,6 +336,13 @@ fun NutritionScreen(
             when (selectedTab) {
                 0 -> {
                     // TAB 0: DAILY LOG
+                    val bgStatus = when {
+                        aiScanState.isAnalyzing && aiScanState.backgroundMode ->
+                            aiScanState.statusText.ifBlank { "Analyzing meal in background..." }
+                        menuCoachState.isAnalyzing && menuCoachState.backgroundMode ->
+                            menuCoachState.statusText.ifBlank { "Consulting Menu Coach in background..." }
+                        else -> null
+                    }
                     DailyLogView(
                         selectedDateIso = selectedDateIso,
                         goals = goals,
@@ -346,6 +353,11 @@ fun NutritionScreen(
                         dayPillLogs = dayPillLogs,
                         currentDayWeight = currentDayWeight,
                         notesForDate = dayContextNotes.filter { it.coversDate(selectedDateIso) },
+                        backgroundAiStatus = bgStatus,
+                        onViewBackgroundAi = {
+                            if (aiScanState.isAnalyzing) viewModel.bringScanToForeground()
+                            if (menuCoachState.isAnalyzing) viewModel.bringMenuToForeground()
+                        },
                         isAiConfigured = apiKey.isNotBlank(),
                         onAddContextNote = {
                             contextNoteToEdit = null
@@ -967,25 +979,42 @@ fun NutritionScreen(
     }
 
     // --- SCAN PROGRESS DIALOG ---
-    if (aiScanState.isAnalyzing) {
+    if (aiScanState.isAnalyzing && !aiScanState.backgroundMode) {
         AlertDialog(
-            onDismissRequest = {},
-            confirmButton = {},
-            title = { Text("Estimating Nutrition...") },
+            onDismissRequest = { viewModel.moveScanToBackground() },
+            title = { Text(if (aiScanState.deepAnalysis) "Deep Analysis Running..." else "Estimating Nutrition...") },
             text = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.padding(vertical = 8.dp)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(vertical = 4.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(36.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(34.dp))
+                        Text(
+                            text = aiScanState.statusText.ifBlank {
+                                "Gemini is analyzing food & estimating calories and macros..."
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                     Text(
-                        if (aiScanState.deepAnalysis) {
-                            "Deep Analysis is carefully breaking down portions & macros (may take ~10–25s)..."
-                        } else {
-                            "Gemini is analyzing food & estimating calories and macros..."
-                        }
+                        text = "You can safely switch apps or tap Run in Background — we'll notify you when it's ready.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.moveScanToBackground() }) {
+                    Text("Run in Background")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelScanAnalysis() }) {
+                    Text("Cancel")
                 }
             }
         )
@@ -1042,10 +1071,27 @@ fun NutritionScreen(
         AlertDialog(
             onDismissRequest = { viewModel.dismissScanError() },
             title = { Text("AI Scan Notice") },
-            text = { Text(errorMsg) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(errorMsg)
+                    if (aiScanState.lastAttemptWasDeep) {
+                        OutlinedButton(
+                            onClick = { viewModel.retryLastScan(forceFast = true) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Try Fast Mode Instead")
+                        }
+                    }
+                }
+            },
             confirmButton = {
-                Button(onClick = { viewModel.dismissScanError() }) {
-                    Text("OK")
+                Button(onClick = { viewModel.retryLastScan(forceFast = false) }) {
+                    Text("Retry")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissScanError() }) {
+                    Text("Close")
                 }
             }
         )
@@ -1237,25 +1283,42 @@ fun NutritionScreen(
     }
 
     // --- MENU ANALYSIS PROGRESS DIALOG ---
-    if (menuCoachState.isAnalyzing) {
+    if (menuCoachState.isAnalyzing && !menuCoachState.backgroundMode) {
         AlertDialog(
-            onDismissRequest = {},
-            confirmButton = {},
+            onDismissRequest = { viewModel.moveMenuToBackground() },
             title = { Text("Consulting Menu Coach...") },
             text = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.padding(vertical = 8.dp)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(vertical = 4.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(36.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(34.dp))
+                        Text(
+                            text = menuCoachState.statusText.ifBlank {
+                                "Gemini is reviewing dishes against your goals and today's remaining targets..."
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                     Text(
-                        if (menuCoachState.deepAnalysis) {
-                            "Deep Analysis is comparing menu dishes against your goals & remaining macros..."
-                        } else {
-                            "Gemini is reviewing dishes against your goals and today's remaining targets..."
-                        }
+                        text = "You can safely switch apps or tap Run in Background — we'll notify you when it's ready.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.moveMenuToBackground() }) {
+                    Text("Run in Background")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelMenuAnalysis() }) {
+                    Text("Cancel")
                 }
             }
         )
@@ -1274,10 +1337,35 @@ fun NutritionScreen(
         AlertDialog(
             onDismissRequest = { viewModel.dismissMenuError() },
             title = { Text("Menu Coach Notice") },
-            text = { Text(errorMsg) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(errorMsg)
+                    if (menuCoachState.lastAttemptWasDeep && menuCoachState.canRetry) {
+                        OutlinedButton(
+                            onClick = { viewModel.retryLastMenuAdvice(forceFast = true) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Try Fast Mode Instead")
+                        }
+                    }
+                }
+            },
             confirmButton = {
-                Button(onClick = { viewModel.dismissMenuError() }) {
-                    Text("OK")
+                if (menuCoachState.canRetry) {
+                    Button(onClick = { viewModel.retryLastMenuAdvice(forceFast = false) }) {
+                        Text("Retry")
+                    }
+                } else {
+                    Button(onClick = { viewModel.dismissMenuError() }) {
+                        Text("OK")
+                    }
+                }
+            },
+            dismissButton = {
+                if (menuCoachState.canRetry) {
+                    TextButton(onClick = { viewModel.dismissMenuError() }) {
+                        Text("Close")
+                    }
                 }
             }
         )
@@ -1432,6 +1520,8 @@ private fun DailyLogView(
     dayPillLogs: List<PillLogEntry>,
     currentDayWeight: WeightLogEntry?,
     notesForDate: List<DayContextNote>,
+    backgroundAiStatus: String?,
+    onViewBackgroundAi: () -> Unit,
     isAiConfigured: Boolean,
     onAddContextNote: () -> Unit,
     onEditContextNote: (DayContextNote) -> Unit,
@@ -1478,6 +1568,44 @@ private fun DailyLogView(
                 notes = notesForDate,
                 onNoteClick = onEditContextNote
             )
+        }
+
+        // --- BACKGROUND AI ANALYSIS STATUS BANNER ---
+        if (!backgroundAiStatus.isNullOrBlank()) {
+            Surface(
+                onClick = onViewBackgroundAi,
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = backgroundAiStatus,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "View",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
         }
 
         // --- UNIFIED SUMMARY CARD (CALORIES + MACROS + WEIGHT PILL) ---

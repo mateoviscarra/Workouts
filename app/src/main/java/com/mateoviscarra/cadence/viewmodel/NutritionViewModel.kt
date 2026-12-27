@@ -16,9 +16,9 @@ import com.mateoviscarra.cadence.data.SavedMeal
 import com.mateoviscarra.cadence.data.SupplementPill
 import com.mateoviscarra.cadence.data.WeightLogEntry
 import com.mateoviscarra.cadence.data.persist.WeightUnit
-import com.mateoviscarra.cadence.network.FoodScanResult
-import com.mateoviscarra.cadence.network.FoodScanTurn
-import com.mateoviscarra.cadence.network.GeminiVisionClient
+import com.mateoviscarra.cadence.network.AiAnalysisCoordinator
+import com.mateoviscarra.cadence.network.AiScanUiState
+import com.mateoviscarra.cadence.network.MenuCoachUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,40 +26,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-
-data class AiScanUiState(
-    val showSheet: Boolean = false,
-    val selectedUris: List<Uri> = emptyList(),
-    val userNote: String = "",
-    val useHandScale: Boolean = true,
-    val deepAnalysis: Boolean = false,
-    val isAnalyzing: Boolean = false,
-    val isRefining: Boolean = false,
-    val scannedResult: FoodScanResult? = null,
-    val errorMessage: String? = null,
-    val cameraTempUri: Uri? = null,
-    val lastAnalyzedUris: List<Uri> = emptyList(),
-    val lastAnalyzedNote: String = "",
-    val lastHandScaleInstruction: String = "",
-    val conversationTurns: List<FoodScanTurn> = emptyList(),
-    val followUpHistory: List<Pair<String, String>> = emptyList()
-)
-
-data class MenuCoachUiState(
-    val showSheet: Boolean = false,
-    val selectedUris: List<Uri> = emptyList(),
-    val userText: String = "",
-    val deepAnalysis: Boolean = false,
-    val isAnalyzing: Boolean = false,
-    val adviceResult: String? = null,
-    val errorMessage: String? = null,
-    val cameraTempUri: Uri? = null
-)
 
 class NutritionViewModel @JvmOverloads constructor(
     application: Application,
@@ -333,335 +302,192 @@ class NutritionViewModel @JvmOverloads constructor(
         repository.updateGeminiApiKey(key)
     }
 
-    // --- AI Nutrition Scanner & Menu Coach (retained across rotation) ---
-    private val visionClient by lazy { GeminiVisionClient(getApplication()) }
-
-    private val _aiScanState = MutableStateFlow(AiScanUiState())
-    val aiScanState: StateFlow<AiScanUiState> = _aiScanState.asStateFlow()
-
-    private val _menuCoachState = MutableStateFlow(MenuCoachUiState())
-    val menuCoachState: StateFlow<MenuCoachUiState> = _menuCoachState.asStateFlow()
+    // --- AI Nutrition Scanner & Menu Coach (process-wide coordinator so work survives rotation & backgrounding) ---
+    val aiScanState: StateFlow<AiScanUiState> = AiAnalysisCoordinator.aiScanState
+    val menuCoachState: StateFlow<MenuCoachUiState> = AiAnalysisCoordinator.menuCoachState
 
     fun openScanSheet() {
-        _aiScanState.update {
-            it.copy(
-                showSheet = true,
-                useHandScale = handScaleRef.value.enabled,
-                deepAnalysis = false
-            )
-        }
+        AiAnalysisCoordinator.openScanSheet(handScaleRef.value.enabled)
     }
 
     fun dismissScanSheet() {
-        _aiScanState.update { it.copy(showSheet = false) }
+        AiAnalysisCoordinator.dismissScanSheet()
     }
 
     fun setScanCameraTempUri(uri: Uri?) {
-        _aiScanState.update { it.copy(cameraTempUri = uri) }
+        AiAnalysisCoordinator.setScanCameraTempUri(uri)
     }
 
     fun onScanCameraResult(success: Boolean) {
-        val uri = _aiScanState.value.cameraTempUri
-        if (success && uri != null) {
-            _aiScanState.update {
-                it.copy(
-                    selectedUris = it.selectedUris + uri,
-                    showSheet = true,
-                    cameraTempUri = null
-                )
-            }
-        }
+        AiAnalysisCoordinator.onScanCameraResult(success)
     }
 
     fun onScanGalleryResult(uris: List<Uri>) {
-        if (uris.isNotEmpty()) {
-            _aiScanState.update {
-                it.copy(
-                    selectedUris = (it.selectedUris + uris).distinct(),
-                    showSheet = true
-                )
-            }
-        }
+        AiAnalysisCoordinator.onScanGalleryResult(uris)
     }
 
     fun removeScanUri(uri: Uri) {
-        _aiScanState.update { it.copy(selectedUris = it.selectedUris.filterNot { item -> item == uri }) }
+        AiAnalysisCoordinator.removeScanUri(uri)
     }
 
     fun clearScanUris() {
-        _aiScanState.update { it.copy(selectedUris = emptyList()) }
+        AiAnalysisCoordinator.clearScanUris()
     }
 
     fun updateScanUserNote(note: String) {
-        _aiScanState.update { it.copy(userNote = note) }
+        AiAnalysisCoordinator.updateScanUserNote(note)
     }
 
     fun toggleScanHandScale() {
-        _aiScanState.update { it.copy(useHandScale = !it.useHandScale) }
+        AiAnalysisCoordinator.toggleScanHandScale()
     }
 
     fun setScanDeepAnalysis(enabled: Boolean) {
-        _aiScanState.update { it.copy(deepAnalysis = enabled) }
+        AiAnalysisCoordinator.setScanDeepAnalysis(enabled)
+    }
+
+    fun moveScanToBackground() {
+        AiAnalysisCoordinator.moveScanToBackground()
+    }
+
+    fun bringScanToForeground() {
+        AiAnalysisCoordinator.bringScanToForeground()
+    }
+
+    fun cancelScanAnalysis() {
+        AiAnalysisCoordinator.cancelScanAnalysis(getApplication())
     }
 
     fun dismissScannedResult() {
-        _aiScanState.update {
-            it.copy(
-                scannedResult = null,
-                deepAnalysis = false,
-                isRefining = false,
-                lastAnalyzedUris = emptyList(),
-                lastAnalyzedNote = "",
-                lastHandScaleInstruction = "",
-                conversationTurns = emptyList(),
-                followUpHistory = emptyList()
-            )
-        }
+        AiAnalysisCoordinator.dismissScannedResult()
     }
 
     fun dismissScanError() {
-        _aiScanState.update {
-            val shouldReopen = it.scannedResult == null && (it.selectedUris.isNotEmpty() || it.userNote.isNotBlank())
-            it.copy(errorMessage = null, showSheet = if (shouldReopen) true else it.showSheet)
-        }
+        AiAnalysisCoordinator.dismissScanError()
     }
 
     fun runAiAnalysis() {
-        val state = _aiScanState.value
-        if (state.isAnalyzing || (state.selectedUris.isEmpty() && state.userNote.isBlank())) return
-        _aiScanState.update { it.copy(showSheet = false, isAnalyzing = true, errorMessage = null) }
-
+        val state = aiScanState.value
         val currentHandRef = handScaleRef.value
         val handInstruction = if (state.useHandScale && state.selectedUris.isNotEmpty() && currentHandRef.hasAnyMeasurements()) {
             currentHandRef.copy(enabled = true).buildPromptInstruction()
         } else {
             ""
         }
-        val snapshotUris = state.selectedUris
-        val snapshotNote = state.userNote
-        val snapshotDeep = state.deepAnalysis
-
-        viewModelScope.launch {
-            val result = visionClient.analyzeFoodImages(
-                imageUris = snapshotUris,
-                apiKey = geminiApiKey.value,
-                systemPrompt = aiPrompt.value,
-                userNote = snapshotNote,
-                handScaleInstruction = handInstruction,
-                deepAnalysis = snapshotDeep
-            )
-            if (result.isSuccess) {
-                val scanResult = result.getOrNull()
-                val initialTurns = scanResult?.rawJson?.takeIf { it.isNotBlank() }?.let {
-                    listOf(FoodScanTurn(role = "model", text = it))
-                } ?: emptyList()
-                _aiScanState.update {
-                    it.copy(
-                        isAnalyzing = false,
-                        isRefining = false,
-                        scannedResult = scanResult,
-                        selectedUris = emptyList(),
-                        userNote = "",
-                        lastAnalyzedUris = snapshotUris,
-                        lastAnalyzedNote = snapshotNote,
-                        lastHandScaleInstruction = handInstruction,
-                        conversationTurns = initialTurns,
-                        followUpHistory = emptyList()
-                    )
-                }
-            } else {
-                val msg = result.exceptionOrNull()?.message ?: "Unknown error"
-                _aiScanState.update { it.copy(isAnalyzing = false, errorMessage = msg) }
-            }
-        }
+        AiAnalysisCoordinator.runAiAnalysis(
+            context = getApplication(),
+            apiKey = geminiApiKey.value,
+            systemPrompt = aiPrompt.value,
+            handScaleInstruction = handInstruction
+        )
     }
 
     fun escalateScanToDeepAnalysis() {
-        val state = _aiScanState.value
-        if (state.isAnalyzing || state.isRefining) return
-        if (state.lastAnalyzedUris.isEmpty() && state.lastAnalyzedNote.isBlank()) return
-
-        _aiScanState.update { it.copy(isRefining = true, errorMessage = null) }
-
-        viewModelScope.launch {
-            val result = visionClient.analyzeFoodImages(
-                imageUris = state.lastAnalyzedUris,
-                apiKey = geminiApiKey.value,
-                systemPrompt = aiPrompt.value,
-                userNote = state.lastAnalyzedNote,
-                handScaleInstruction = state.lastHandScaleInstruction,
-                deepAnalysis = true
-            )
-            if (result.isSuccess) {
-                val scanResult = result.getOrNull()
-                val resetTurns = scanResult?.rawJson?.takeIf { it.isNotBlank() }?.let {
-                    listOf(FoodScanTurn(role = "model", text = it))
-                } ?: emptyList()
-                _aiScanState.update {
-                    it.copy(
-                        deepAnalysis = true,
-                        isRefining = false,
-                        scannedResult = scanResult,
-                        conversationTurns = resetTurns,
-                        followUpHistory = emptyList()
-                    )
-                }
-            } else {
-                val msg = result.exceptionOrNull()?.message ?: "Unknown error"
-                _aiScanState.update { it.copy(isRefining = false, errorMessage = msg) }
-            }
-        }
+        AiAnalysisCoordinator.escalateScanToDeepAnalysis(
+            context = getApplication(),
+            apiKey = geminiApiKey.value,
+            systemPrompt = aiPrompt.value
+        )
     }
 
     fun sendScanFollowUp(userMessage: String) {
-        val trimmed = userMessage.trim()
-        val state = _aiScanState.value
-        if (trimmed.isEmpty() || state.isAnalyzing || state.isRefining) return
-        if (state.lastAnalyzedUris.isEmpty() && state.lastAnalyzedNote.isBlank()) return
+        AiAnalysisCoordinator.sendScanFollowUp(
+            context = getApplication(),
+            apiKey = geminiApiKey.value,
+            systemPrompt = aiPrompt.value,
+            userMessage = userMessage
+        )
+    }
 
-        val followUpPrompt = buildString {
-            append("The user provided a follow-up correction or question about your previous estimate:\n")
-            append("\"").append(trimmed).append("\"\n\n")
-            append("Please revise your estimate accordingly. Keep 'mealName' concise (1-3 words max), update calories, proteinGrams, carbsGrams, fatGrams, servingDescription, and notes, and explain what changed clearly in 'detailedReasoning'. ")
-            append("Return strictly JSON matching the same schema including 'detailedReasoning'.")
-        }
-        val updatedTurns = state.conversationTurns + FoodScanTurn(role = "user", text = followUpPrompt)
-
-        _aiScanState.update { it.copy(isRefining = true, errorMessage = null) }
-
-        viewModelScope.launch {
-            val result = visionClient.analyzeFoodImages(
-                imageUris = state.lastAnalyzedUris,
-                apiKey = geminiApiKey.value,
-                systemPrompt = aiPrompt.value,
-                userNote = state.lastAnalyzedNote,
-                handScaleInstruction = state.lastHandScaleInstruction,
-                deepAnalysis = true,
-                conversationHistory = updatedTurns
-            )
-            if (result.isSuccess) {
-                val newResult = result.getOrNull()
-                if (newResult != null) {
-                    val explanation = newResult.detailedReasoning.ifBlank { newResult.notes }
-                    val newTurns = if (newResult.rawJson.isNotBlank()) {
-                        updatedTurns + FoodScanTurn(role = "model", text = newResult.rawJson)
-                    } else {
-                        updatedTurns
-                    }
-                    _aiScanState.update {
-                        it.copy(
-                            deepAnalysis = true,
-                            isRefining = false,
-                            scannedResult = newResult,
-                            conversationTurns = newTurns,
-                            followUpHistory = it.followUpHistory + (trimmed to explanation)
-                        )
-                    }
-                } else {
-                    _aiScanState.update { it.copy(isRefining = false) }
-                }
-            } else {
-                val msg = result.exceptionOrNull()?.message ?: "Unknown error"
-                _aiScanState.update { it.copy(isRefining = false, errorMessage = msg) }
-            }
-        }
+    fun retryLastScan(forceFast: Boolean = false) {
+        AiAnalysisCoordinator.retryLastScan(
+            context = getApplication(),
+            apiKey = geminiApiKey.value,
+            systemPrompt = aiPrompt.value,
+            forceFast = forceFast
+        )
     }
 
     fun openMenuCoachSheet() {
-        _menuCoachState.update { it.copy(showSheet = true, deepAnalysis = false) }
+        AiAnalysisCoordinator.openMenuCoachSheet()
     }
 
     fun dismissMenuCoachSheet() {
-        _menuCoachState.update { it.copy(showSheet = false) }
+        AiAnalysisCoordinator.dismissMenuCoachSheet()
     }
 
     fun setMenuCameraTempUri(uri: Uri?) {
-        _menuCoachState.update { it.copy(cameraTempUri = uri) }
+        AiAnalysisCoordinator.setMenuCameraTempUri(uri)
     }
 
     fun onMenuCameraResult(success: Boolean) {
-        val uri = _menuCoachState.value.cameraTempUri
-        if (success && uri != null) {
-            _menuCoachState.update {
-                it.copy(
-                    selectedUris = it.selectedUris + uri,
-                    showSheet = true,
-                    cameraTempUri = null
-                )
-            }
-        }
+        AiAnalysisCoordinator.onMenuCameraResult(success)
     }
 
     fun onMenuGalleryResult(uris: List<Uri>) {
-        if (uris.isNotEmpty()) {
-            _menuCoachState.update {
-                it.copy(
-                    selectedUris = (it.selectedUris + uris).distinct(),
-                    showSheet = true
-                )
-            }
-        }
+        AiAnalysisCoordinator.onMenuGalleryResult(uris)
     }
 
     fun removeMenuUri(uri: Uri) {
-        _menuCoachState.update { it.copy(selectedUris = it.selectedUris.filterNot { item -> item == uri }) }
+        AiAnalysisCoordinator.removeMenuUri(uri)
     }
 
     fun clearMenuUris() {
-        _menuCoachState.update { it.copy(selectedUris = emptyList()) }
+        AiAnalysisCoordinator.clearMenuUris()
     }
 
     fun updateMenuUserText(text: String) {
-        _menuCoachState.update { it.copy(userText = text) }
+        AiAnalysisCoordinator.updateMenuUserText(text)
     }
 
     fun setMenuDeepAnalysis(enabled: Boolean) {
-        _menuCoachState.update { it.copy(deepAnalysis = enabled) }
+        AiAnalysisCoordinator.setMenuDeepAnalysis(enabled)
+    }
+
+    fun moveMenuToBackground() {
+        AiAnalysisCoordinator.moveMenuToBackground()
+    }
+
+    fun bringMenuToForeground() {
+        AiAnalysisCoordinator.bringMenuToForeground()
+    }
+
+    fun cancelMenuAnalysis() {
+        AiAnalysisCoordinator.cancelMenuAnalysis(getApplication())
     }
 
     fun dismissMenuAdviceResult() {
-        _menuCoachState.update { it.copy(adviceResult = null, deepAnalysis = false) }
+        AiAnalysisCoordinator.dismissMenuAdviceResult()
     }
 
     fun dismissMenuError() {
-        _menuCoachState.update {
-            val shouldReopen = it.selectedUris.isNotEmpty() || it.userText.isNotBlank()
-            it.copy(errorMessage = null, showSheet = if (shouldReopen) true else it.showSheet)
-        }
+        AiAnalysisCoordinator.dismissMenuError()
     }
 
     fun runMenuAdviceAnalysis() {
-        val state = _menuCoachState.value
-        if (state.isAnalyzing || (state.selectedUris.isEmpty() && state.userText.isBlank())) return
-        _menuCoachState.update { it.copy(showSheet = false, isAnalyzing = true, errorMessage = null) }
-
         val remainingCal = (goals.value.calorieTarget - currentDayTotals.value.totalCalories).coerceAtLeast(0)
         val remainingProt = (goals.value.proteinTargetGrams - currentDayTotals.value.totalProtein).coerceAtLeast(0f)
+        AiAnalysisCoordinator.runMenuAdviceAnalysis(
+            context = getApplication(),
+            apiKey = geminiApiKey.value,
+            userProfile = userProfile.value,
+            goals = goals.value,
+            remainingCalories = remainingCal,
+            remainingProtein = remainingProt
+        )
+    }
 
-        viewModelScope.launch {
-            val result = visionClient.askMenuAdvice(
-                imageUris = state.selectedUris,
-                menuText = state.userText,
-                userProfile = userProfile.value,
-                goals = goals.value,
-                remainingCalories = remainingCal,
-                remainingProtein = remainingProt,
-                apiKey = geminiApiKey.value,
-                deepAnalysis = state.deepAnalysis
-            )
-            if (result.isSuccess) {
-                _menuCoachState.update {
-                    it.copy(
-                        isAnalyzing = false,
-                        adviceResult = result.getOrNull(),
-                        selectedUris = emptyList(),
-                        userText = ""
-                    )
-                }
-            } else {
-                val msg = result.exceptionOrNull()?.message ?: "Unknown error"
-                _menuCoachState.update { it.copy(isAnalyzing = false, errorMessage = msg) }
-            }
-        }
+    fun retryLastMenuAdvice(forceFast: Boolean = false) {
+        val remainingCal = (goals.value.calorieTarget - currentDayTotals.value.totalCalories).coerceAtLeast(0)
+        val remainingProt = (goals.value.proteinTargetGrams - currentDayTotals.value.totalProtein).coerceAtLeast(0f)
+        AiAnalysisCoordinator.retryLastMenuAdvice(
+            context = getApplication(),
+            apiKey = geminiApiKey.value,
+            userProfile = userProfile.value,
+            goals = goals.value,
+            remainingCalories = remainingCal,
+            remainingProtein = remainingProt,
+            forceFast = forceFast
+        )
     }
 }

@@ -80,6 +80,10 @@ class GeminiVisionClient(private val context: Context) {
 
     private fun isRecoverableModelError(e: Exception): Boolean {
         val msg = e.message.orEmpty()
+        // Never retry auth / malformed request errors (400/401/403) across all models
+        if (msg.contains("Gemini error (400)") || msg.contains("Gemini error (401)") || msg.contains("Gemini error (403)")) {
+            return false
+        }
         return msg.contains("404") || msg.contains("503") ||
             msg.contains("429") || msg.contains("UNAVAILABLE") ||
             msg.contains("high demand", ignoreCase = true) ||
@@ -89,44 +93,83 @@ class GeminiVisionClient(private val context: Context) {
             msg.contains("timed out", ignoreCase = true) ||
             e is java.net.SocketTimeoutException ||
             e is java.net.SocketException ||
-            e is java.io.InterruptedIOException
+            e is java.io.InterruptedIOException ||
+            e is java.io.IOException
     }
+
+    private fun isThinkingConfigError(e: Exception): Boolean {
+        val msg = e.message.orEmpty()
+        return msg.contains("Gemini error (400)") && (
+            msg.contains("thinkingLevel", ignoreCase = true) ||
+                msg.contains("thinkingBudget", ignoreCase = true) ||
+                msg.contains("thinkingConfig", ignoreCase = true) ||
+                msg.contains("thinking_level", ignoreCase = true) ||
+                msg.contains("thinking_budget", ignoreCase = true) ||
+                msg.contains("thinking_config", ignoreCase = true)
+            )
+    }
+
+    private fun friendlyModelLabel(model: String): String =
+        model.replace("gemini-", "Gemini ").replace("-", " ")
 
     private suspend fun <T> executeWithModelFallback(
         models: List<String>,
         label: String,
-        call: (model: String) -> T
+        maxPasses: Int = 2,
+        onStatusUpdate: ((String) -> Unit)? = null,
+        call: (model: String, omitThinkingConfig: Boolean) -> T
     ): T {
         var lastError: Exception? = null
         var dnsRetried = false
 
-        for (model in models) {
-            while (true) {
-                try {
-                    Log.d(TAG, "Attempting $label with model: $model")
-                    return call(model)
-                } catch (e: UnknownHostException) {
-                    Log.w(TAG, "DNS lookup failed for $model: ${e.message}")
-                    if (!dnsRetried) {
-                        dnsRetried = true
-                        delay(1000)
-                        continue
+        for (pass in 1..maxPasses) {
+            if (pass > 1) {
+                onStatusUpdate?.invoke("High demand — retrying all models (attempt $pass of $maxPasses)...")
+                delay(2000L)
+            }
+            for ((index, model) in models.withIndex()) {
+                var omitThinking = false
+                while (true) {
+                    try {
+                        Log.d(TAG, "Attempting $label (pass $pass/$maxPasses, omitThinking=$omitThinking) with model: $model")
+                        if (pass == 1 && index == 0) {
+                            onStatusUpdate?.invoke("Analyzing with ${friendlyModelLabel(model)}...")
+                        } else if (omitThinking) {
+                            onStatusUpdate?.invoke("Retrying ${friendlyModelLabel(model)}...")
+                        } else {
+                            onStatusUpdate?.invoke("Trying backup model (${friendlyModelLabel(model)})...")
+                        }
+                        return call(model, omitThinking)
+                    } catch (e: UnknownHostException) {
+                        Log.w(TAG, "DNS lookup failed for $model: ${e.message}")
+                        if (!dnsRetried) {
+                            dnsRetried = true
+                            onStatusUpdate?.invoke("Network hiccup — retrying connection...")
+                            delay(1200L)
+                            continue
+                        }
+                        throw RuntimeException(
+                            "Unable to reach Gemini (DNS/network error). Check your internet or VPN connection and try again.",
+                            e
+                        )
+                    } catch (e: Exception) {
+                        if (!omitThinking && isThinkingConfigError(e)) {
+                            Log.w(TAG, "Model $model rejected thinkingConfig; retrying without it: ${e.message}")
+                            omitThinking = true
+                            continue
+                        }
+                        val msg = e.message.orEmpty()
+                        Log.w(TAG, "Model $model $label attempt failed (pass $pass): $msg")
+                        lastError = e
+                        if (!isRecoverableModelError(e)) {
+                            throw e
+                        }
+                        if (msg.contains("503") || msg.contains("UNAVAILABLE") || msg.contains("high demand", ignoreCase = true)) {
+                            onStatusUpdate?.invoke("${friendlyModelLabel(model)} is busy — switching model...")
+                            delay(500L)
+                        }
+                        break
                     }
-                    throw RuntimeException(
-                        "Unable to reach Gemini (DNS/network error). Check your internet or VPN connection and try again.",
-                        e
-                    )
-                } catch (e: Exception) {
-                    val msg = e.message.orEmpty()
-                    Log.w(TAG, "Model $model $label attempt failed: $msg")
-                    lastError = e
-                    if (!isRecoverableModelError(e)) {
-                        throw e
-                    }
-                    if (msg.contains("503") || msg.contains("UNAVAILABLE") || msg.contains("high demand", ignoreCase = true)) {
-                        delay(500)
-                    }
-                    break
                 }
             }
         }
@@ -170,6 +213,25 @@ class GeminiVisionClient(private val context: Context) {
         conversationHistory = conversationHistory
     )
 
+    private fun applyThinkingConfig(
+        genConfig: JSONObject,
+        model: String,
+        deepAnalysis: Boolean,
+        omitThinkingConfig: Boolean
+    ) {
+        if (omitThinkingConfig || model.contains("lite")) return
+        if (deepAnalysis) {
+            val thinkingObj = if (model.contains("gemini-3") || model == "gemini-flash-latest") {
+                JSONObject().put("thinkingLevel", "LOW")
+            } else {
+                JSONObject().put("thinkingBudget", 1024)
+            }
+            genConfig.put("thinkingConfig", thinkingObj)
+        } else {
+            genConfig.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+        }
+    }
+
     suspend fun analyzeFoodImages(
         imageUris: List<Uri>,
         apiKey: String,
@@ -177,7 +239,8 @@ class GeminiVisionClient(private val context: Context) {
         userNote: String = "",
         handScaleInstruction: String = "",
         deepAnalysis: Boolean = false,
-        conversationHistory: List<FoodScanTurn> = emptyList()
+        conversationHistory: List<FoodScanTurn> = emptyList(),
+        onStatusUpdate: ((String) -> Unit)? = null
     ): Result<FoodScanResult> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
@@ -203,8 +266,9 @@ class GeminiVisionClient(private val context: Context) {
             val models = if (deepAnalysis) deepModels else fastModels
             val result = executeWithModelFallback(
                 models = models,
-                label = "food analysis (${base64Images.size} images, deep=$deepAnalysis, turns=${conversationHistory.size})"
-            ) { model ->
+                label = "food analysis (${base64Images.size} images, deep=$deepAnalysis, turns=${conversationHistory.size})",
+                onStatusUpdate = onStatusUpdate
+            ) { model, omitThinking ->
                 callGeminiGenerate(
                     model = model,
                     apiKey = apiKey,
@@ -213,10 +277,13 @@ class GeminiVisionClient(private val context: Context) {
                     userNote = userNote,
                     handScaleInstruction = handScaleInstruction,
                     deepAnalysis = deepAnalysis,
-                    conversationHistory = conversationHistory
+                    conversationHistory = conversationHistory,
+                    omitThinkingConfig = omitThinking
                 )
             }
             Result.success(result)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error analyzing food image(s)", e)
             Result.failure(e)
@@ -231,7 +298,8 @@ class GeminiVisionClient(private val context: Context) {
         userNote: String,
         handScaleInstruction: String = "",
         deepAnalysis: Boolean = false,
-        conversationHistory: List<FoodScanTurn> = emptyList()
+        conversationHistory: List<FoodScanTurn> = emptyList(),
+        omitThinkingConfig: Boolean = false
     ): FoodScanResult {
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val url = URL(endpoint)
@@ -239,7 +307,7 @@ class GeminiVisionClient(private val context: Context) {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
             connectTimeout = 15000
-            readTimeout = if (deepAnalysis) 60000 else 25000
+            readTimeout = if (deepAnalysis) 40000 else 25000
             doInput = true
             doOutput = true
         }
@@ -355,14 +423,8 @@ class GeminiVisionClient(private val context: Context) {
         // Generation config for JSON
         val genConfig = JSONObject().apply {
             put("response_mime_type", "application/json")
-            if (deepAnalysis) {
-                put("maxOutputTokens", 4096)
-            } else {
-                put("maxOutputTokens", 512)
-                if (!model.contains("lite")) {
-                    put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
-                }
-            }
+            put("maxOutputTokens", if (deepAnalysis) 2560 else 512)
+            applyThinkingConfig(this, model, deepAnalysis, omitThinkingConfig)
         }
         requestJson.put("generationConfig", genConfig)
 
@@ -493,7 +555,8 @@ class GeminiVisionClient(private val context: Context) {
         remainingCalories: Int?,
         remainingProtein: Float?,
         apiKey: String,
-        deepAnalysis: Boolean = false
+        deepAnalysis: Boolean = false,
+        onStatusUpdate: ((String) -> Unit)? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
@@ -519,8 +582,9 @@ class GeminiVisionClient(private val context: Context) {
             val models = if (deepAnalysis) deepModels else fastModels
             val result = executeWithModelFallback(
                 models = models,
-                label = "menu advice (${base64Images.size} images, deep=$deepAnalysis)"
-            ) { model ->
+                label = "menu advice (${base64Images.size} images, deep=$deepAnalysis)",
+                onStatusUpdate = onStatusUpdate
+            ) { model, omitThinking ->
                 callGeminiMenuAdvice(
                     model = model,
                     apiKey = apiKey,
@@ -530,10 +594,13 @@ class GeminiVisionClient(private val context: Context) {
                     remainingProtein = remainingProtein,
                     base64Jpegs = base64Images,
                     menuText = menuText,
-                    deepAnalysis = deepAnalysis
+                    deepAnalysis = deepAnalysis,
+                    omitThinkingConfig = omitThinking
                 )
             }
             Result.success(result)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error getting menu recommendation", e)
             Result.failure(e)
@@ -549,7 +616,8 @@ class GeminiVisionClient(private val context: Context) {
         remainingProtein: Float?,
         base64Jpegs: List<String>,
         menuText: String,
-        deepAnalysis: Boolean = false
+        deepAnalysis: Boolean = false,
+        omitThinkingConfig: Boolean = false
     ): String {
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val url = URL(endpoint)
@@ -557,7 +625,7 @@ class GeminiVisionClient(private val context: Context) {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
             connectTimeout = 15000
-            readTimeout = if (deepAnalysis) 60000 else 25000
+            readTimeout = if (deepAnalysis) 40000 else 25000
             doInput = true
             doOutput = true
         }
@@ -628,14 +696,8 @@ class GeminiVisionClient(private val context: Context) {
         requestJson.put("contents", contents)
 
         val genConfig = JSONObject().apply {
-            if (deepAnalysis) {
-                put("maxOutputTokens", 4096)
-            } else {
-                put("maxOutputTokens", 1024)
-                if (!model.contains("lite")) {
-                    put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
-                }
-            }
+            put("maxOutputTokens", if (deepAnalysis) 2560 else 1024)
+            applyThinkingConfig(this, model, deepAnalysis, omitThinkingConfig)
         }
         requestJson.put("generationConfig", genConfig)
 

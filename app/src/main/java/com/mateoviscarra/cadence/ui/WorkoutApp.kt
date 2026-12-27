@@ -33,6 +33,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mateoviscarra.cadence.calendar.CalendarManager
 import com.mateoviscarra.cadence.data.persist.WorkoutStateStore
+import com.mateoviscarra.cadence.network.AiAnalysisCoordinator
 import com.mateoviscarra.cadence.ui.theme.ThemePreferenceStore
 import com.mateoviscarra.cadence.viewmodel.WorkoutPlanViewModel
 
@@ -81,6 +82,20 @@ fun WorkoutApp(
         context.applicationContext.getSharedPreferences(NAV_PREFS_NAME, Context.MODE_PRIVATE)
     }
     var didAttemptRestore by rememberSaveable { mutableStateOf(false) }
+    val openNutritionEvent by AiAnalysisCoordinator.openNutritionEvent.collectAsStateWithLifecycle()
+
+    LaunchedEffect(openNutritionEvent) {
+        if (openNutritionEvent > 0L) {
+            AiAnalysisCoordinator.consumeOpenNutritionEvent()
+            navController.navigate(ROUTE_NUTRITION) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
     // Restore active workout/nutrition screen if Android killed the process while backgrounded
     LaunchedEffect(Unit) {
